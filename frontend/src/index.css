@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+
+  /* Strictly 5 Documented Brand Colors */
+  --color-brand-purple: #5b3df5;
+  --color-brand-green: #19c37d;
+  --color-brand-dark: #171717;
+  --color-brand-white: #ffffff;
+  --color-brand-surface: #f7f7fa;
+}
+
+:root {
+  color-scheme: light;
+  --onefidel-purple: #5b3df5;
+  --onefidel-green: #19c37d;
+  --onefidel-dark: #171717;
+  --onefidel-white: #ffffff;
+  --onefidel-surface: #f7f7fa;
+}
+
+html,
+body {
+  background-color: #ffffff;
+  color: #171717;
+  font-family: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
