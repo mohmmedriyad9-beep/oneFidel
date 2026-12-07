@@ -1,9 +1,27 @@
 <?php
 
-use Illuminate\Http\Request;
+use App\Http\Controllers\Api\V1\Admin\MerchantController;
+use App\Http\Controllers\Api\V1\Admin\OverviewController;
+use App\Http\Controllers\Api\V1\Admin\StandController;
+use App\Http\Controllers\Api\V1\AuthController;
+use App\Http\Controllers\Api\V1\Merchant\AnalyticsController;
+use App\Http\Controllers\Api\V1\Merchant\CustomerController as MerchantCustomerController;
+use App\Http\Controllers\Api\V1\Merchant\LoyaltyProgramController;
+use App\Http\Controllers\Api\V1\Merchant\NotificationController;
+use App\Http\Controllers\Api\V1\Merchant\RewardController;
+use App\Http\Controllers\Api\V1\Merchant\ScannerController;
+use App\Http\Controllers\Api\V1\Merchant\StaffController;
+use App\Http\Controllers\Api\V1\Public\ActivationController;
+use App\Http\Controllers\Api\V1\Public\CustomerPortalController;
+use App\Http\Controllers\Api\V1\Public\StandController as PublicStandController;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Route;
 
+/*
+|--------------------------------------------------------------------------
+| Health Check (Unversioned)
+|--------------------------------------------------------------------------
+*/
 Route::get('/health', function () {
     try {
         DB::connection()->getPdo();
@@ -22,6 +40,61 @@ Route::get('/health', function () {
     ]);
 });
 
-Route::get('/user', function (Request $request) {
-    return $request->user();
-})->middleware('auth:sanctum');
+/*
+|--------------------------------------------------------------------------
+| API v1 — Security Boundaries
+|--------------------------------------------------------------------------
+*/
+Route::prefix('v1')->group(function () {
+    // 1. Public & Customer Routes (Zero-Login pass_token + OTP C1)
+    Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
+    Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
+    Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
+    Route::get('/auth/activate/{token}', [ActivationController::class, 'show']);
+    Route::post('/auth/activate/{token}/send-otp', [ActivationController::class, 'sendOtp'])->middleware('throttle:5,1');
+    Route::post('/auth/activate/{token}/complete', [ActivationController::class, 'complete'])->middleware('throttle:10,1');
+    Route::get('/stands/{standCode}', [PublicStandController::class, 'show']);
+    Route::post('/stands/{standCode}/register', [PublicStandController::class, 'register'])->middleware('throttle:20,1');
+    Route::post('/customer/otp/request', [CustomerPortalController::class, 'requestOtp'])->middleware('throttle:5,1');
+    Route::post('/customer/otp/verify', [CustomerPortalController::class, 'verifyOtp'])->middleware('throttle:10,1');
+    Route::get('/passes/{passToken}', [CustomerPortalController::class, 'showPass']);
+    Route::get('/passes/{passToken}/wallet-link', [CustomerPortalController::class, 'walletLink']);
+
+    // Protected Routes (Sanctum Bearer Token)
+    Route::middleware('auth:sanctum')->group(function () {
+        // Common Auth
+        Route::post('/auth/logout', [AuthController::class, 'logout']);
+        Route::get('/auth/me', [AuthController::class, 'me']);
+
+        // 2. Merchant Scanner Boundary (MERCHANT_OWNER + MERCHANT_STAFF)
+        Route::prefix('merchant/scan')->middleware('role:MERCHANT_OWNER,MERCHANT_STAFF')->group(function () {
+            Route::post('/lookup', [ScannerController::class, 'lookup']);
+            Route::post('/credit', [ScannerController::class, 'credit']);
+            Route::post('/redeem', [ScannerController::class, 'redeem']);
+        });
+
+        // 3. Merchant Owner Boundary (MERCHANT_OWNER only)
+        Route::prefix('merchant')->middleware('role:MERCHANT_OWNER')->group(function () {
+            Route::apiResource('/staff', StaffController::class)->except(['show']);
+            Route::put('/working-hours', [StaffController::class, 'updateWorkingHours']);
+            Route::apiResource('/rewards', RewardController::class)->except(['show']);
+            Route::get('/loyalty-program', [LoyaltyProgramController::class, 'show']);
+            Route::put('/loyalty-program', [LoyaltyProgramController::class, 'update']);
+            Route::get('/customers', [MerchantCustomerController::class, 'index']);
+            Route::get('/analytics', [AnalyticsController::class, 'index']);
+            Route::get('/notifications/logs', [NotificationController::class, 'logs']);
+            Route::put('/notifications/settings', [NotificationController::class, 'updateSettings']);
+            Route::post('/notifications/broadcast', [NotificationController::class, 'broadcast']);
+        });
+
+        // 4. Super Admin Boundary (SUPER_ADMIN only)
+        Route::prefix('admin')->middleware('role:SUPER_ADMIN')->group(function () {
+            Route::get('/overview', [OverviewController::class, 'index']);
+            Route::get('/stands', [StandController::class, 'index']);
+            Route::post('/stands/batch', [StandController::class, 'storeBatch']);
+            Route::patch('/stands/{stand}/assign', [StandController::class, 'assign']);
+            Route::patch('/stands/{stand}/unassign', [StandController::class, 'unassign']);
+            Route::apiResource('/merchants', MerchantController::class);
+        });
+    });
+});
