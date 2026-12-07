@@ -1,0 +1,309 @@
+import { useState } from "react";
+import { Link } from "react-router-dom";
+import { ArrowLeft, Check, Gift, LogOut, QrCode, Sparkles } from "lucide-react";
+import { Badge } from "../../components/ui/Badge";
+import { Button } from "../../components/ui/Button";
+import { Card } from "../../components/ui/Card";
+import { Input } from "../../components/ui/Input";
+import { api } from "../../lib/api";
+import { useAuth } from "../authentication/AuthContext";
+
+function makeIdempotencyKey() {
+  if (typeof crypto !== "undefined" && crypto.randomUUID) {
+    return crypto.randomUUID();
+  }
+  return `scan-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+}
+
+export function MerchantScannerPage() {
+  const { user, logout } = useAuth();
+
+  const [passCode, setPassCode] = useState("");
+  const [passState, setPassState] = useState(null);
+  const [amountDh, setAmountDh] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [feedback, setFeedback] = useState("");
+  const [error, setError] = useState("");
+
+  async function handleLookup(e) {
+    e.preventDefault();
+    setError("");
+    setFeedback("");
+    setLoading(true);
+
+    try {
+      const res = await api.post("/merchant/scan/lookup", {
+        pass_code: passCode.trim(),
+      });
+      setPassState(res.data);
+    } catch (err) {
+      setPassState(null);
+      setError(err.response?.data?.message || "Carte introuvable pour ce commerçant.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleCredit(e) {
+    if (e) e.preventDefault();
+    if (!passState) return;
+
+    setError("");
+    setFeedback("");
+    setLoading(true);
+
+    try {
+      const payload = {
+        pass_code: passState.pass_code,
+        idempotency_key: makeIdempotencyKey(),
+      };
+      if (passState.mode === "POINTS") {
+        payload.amount_dh = Number(amountDh);
+      }
+
+      const res = await api.post("/merchant/scan/credit", payload);
+      setPassState(res.data);
+      setAmountDh("");
+      setFeedback(
+        res.data.referral_rewarded
+          ? "Carte créditée ! Bonus parrainage (A → B) débloqué automatiquement."
+          : "Carte créditée avec succès."
+      );
+    } catch (err) {
+      const firstError = err.response?.data?.errors
+        ? Object.values(err.response.data.errors).flat()[0]
+        : null;
+      setError(firstError || err.response?.data?.message || "Erreur lors du crédit.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  async function handleRedeem(rewardId = null) {
+    if (!passState) return;
+
+    setError("");
+    setFeedback("");
+    setLoading(true);
+
+    try {
+      const res = await api.post("/merchant/scan/redeem", {
+        pass_code: passState.pass_code,
+        reward_id: rewardId,
+        idempotency_key: makeIdempotencyKey(),
+      });
+      setPassState(res.data);
+      setFeedback(
+        passState.mode === "TAMPONS"
+          ? "Récompense gratuite validée ! Nouveau cycle démarré (0 tampon)."
+          : "Récompense échangée avec succès !"
+      );
+    } catch (err) {
+      setError(err.response?.data?.message || "Impossible de valider la récompense.");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  return (
+    <main className="min-h-screen bg-[#F7F7FA] p-4 py-6">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-4">
+        {/* Top Bar */}
+        <Card className="flex items-center justify-between p-4">
+          <div className="flex items-center gap-3">
+            <img
+              src="/images/onefidel-icon.jpg"
+              alt="OneFidel"
+              className="h-9 w-9 rounded-lg object-contain"
+            />
+            <div>
+              <p className="text-xs font-semibold text-[#5B3DF5]">
+                {user?.merchant?.name || "Scanner Caisse"}
+              </p>
+              <p className="text-sm font-bold text-[#171717]">{user?.name}</p>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            {user?.role === "MERCHANT_OWNER" && (
+              <Link to="/merchant">
+                <Button variant="secondary">
+                  <ArrowLeft className="h-4 w-4" />
+                  Dashboard
+                </Button>
+              </Link>
+            )}
+            <Button variant="outline" onClick={logout}>
+              <LogOut className="h-4 w-4" />
+            </Button>
+          </div>
+        </Card>
+
+        {/* Lookup Card */}
+        <Card className="p-6">
+          <div className="flex items-center gap-2.5">
+            <QrCode className="h-5 w-5 text-[#5B3DF5]" />
+            <h1 className="text-lg font-bold text-[#171717]">Scanner une carte client</h1>
+          </div>
+          <p className="mt-1 text-xs text-[#171717]/60">
+            Scannez ou saisissez le code figurant sur la carte Google Wallet du client.
+          </p>
+
+          <form onSubmit={handleLookup} className="mt-4 flex gap-2">
+            <div className="flex-1">
+              <Input
+                id="pass_code"
+                placeholder="Ex: OF-P-PROVPUNBYM"
+                value={passCode}
+                onChange={(e) => setPassCode(e.target.value.toUpperCase())}
+                required
+              />
+            </div>
+            <Button type="submit" variant="primary" loading={loading}>
+              Rechercher
+            </Button>
+          </form>
+
+          {error && (
+            <div className="mt-4 rounded-xl border border-[#171717]/15 bg-[#F7F7FA] px-4 py-3 text-xs font-semibold text-[#171717]">
+              {error}
+            </div>
+          )}
+
+          {feedback && (
+            <div className="mt-4 rounded-xl bg-[#19C37D]/15 px-4 py-3 text-xs font-semibold text-[#19C37D]">
+              {feedback}
+            </div>
+          )}
+        </Card>
+
+        {/* Pass Action Card */}
+        {passState && (
+          <Card className="p-6">
+            <div className="flex items-start justify-between">
+              <div>
+                <p className="text-xs font-semibold text-[#171717]/60">Client</p>
+                <h2 className="text-xl font-bold text-[#171717]">
+                  {passState.customer_name}
+                </h2>
+                <p className="text-xs font-semibold text-[#5B3DF5]">{passState.pass_code}</p>
+              </div>
+              <Badge variant="purple">{passState.mode}</Badge>
+            </div>
+
+            {passState.mode === "TAMPONS" ? (
+              <div className="mt-5">
+                <div className="flex items-center justify-between text-sm font-bold text-[#171717]">
+                  <span>Tampons actuels</span>
+                  <span className="text-[#5B3DF5]">
+                    {passState.stamps_count} / {passState.tampons_target}
+                  </span>
+                </div>
+
+                <div className="mt-3 grid grid-cols-4 gap-2">
+                  {Array.from({ length: passState.tampons_target || 8 }).map((_, idx) => {
+                    const filled = idx < passState.stamps_count;
+                    return (
+                      <div
+                        key={idx}
+                        className={`flex h-10 items-center justify-center rounded-xl border text-xs font-bold ${
+                          filled
+                            ? "border-[#19C37D] bg-[#19C37D] text-[#FFFFFF]"
+                            : "border-[#171717]/10 bg-[#F7F7FA] text-[#171717]/40"
+                        }`}
+                      >
+                        {filled ? <Check className="h-4 w-4" /> : idx + 1}
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <div className="mt-5">
+                  {passState.can_redeem_free_reward ? (
+                    <Button
+                      variant="accent"
+                      loading={loading}
+                      onClick={() => handleRedeem(null)}
+                      className="w-full"
+                    >
+                      <Gift className="h-4 w-4" />
+                      Redeem Free Reward ({passState.tampon_reward_label || "Gratuit"})
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="primary"
+                      loading={loading}
+                      onClick={() => handleCredit()}
+                      className="w-full"
+                    >
+                      <Sparkles className="h-4 w-4" />
+                      Ajouter +1 Tampon
+                    </Button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <div className="mt-5 flex flex-col gap-5">
+                <div className="rounded-2xl bg-[#F7F7FA] p-4 text-center">
+                  <p className="text-xs font-semibold text-[#171717]/60">Solde Points</p>
+                  <p className="mt-1 text-3xl font-bold text-[#5B3DF5]">
+                    {passState.points_balance} pts
+                  </p>
+                </div>
+
+                <form onSubmit={handleCredit} className="flex flex-col gap-3">
+                  <Input
+                    id="amount_dh"
+                    type="number"
+                    step="0.01"
+                    min="1"
+                    label="Montant en DH"
+                    placeholder="Ex: 50"
+                    value={amountDh}
+                    onChange={(e) => setAmountDh(e.target.value)}
+                    required
+                  />
+                  <Button type="submit" variant="primary" loading={loading} className="w-full">
+                    Créditer les points
+                  </Button>
+                </form>
+
+                {passState.available_rewards?.length > 0 && (
+                  <div>
+                    <p className="mb-2 text-xs font-bold text-[#171717]/70">
+                      Récompenses disponibles
+                    </p>
+                    <div className="flex flex-col gap-2">
+                      {passState.available_rewards.map((reward) => (
+                        <div
+                          key={reward.id}
+                          className="flex items-center justify-between rounded-xl border border-[#171717]/10 bg-[#FFFFFF] px-3.5 py-2.5"
+                        >
+                          <div>
+                            <p className="text-sm font-bold text-[#171717]">{reward.title}</p>
+                            <p className="text-xs text-[#171717]/60">
+                              {reward.points_required} pts
+                              {reward.discount_dh ? ` • -${reward.discount_dh} DH` : ""}
+                            </p>
+                          </div>
+                          <Button
+                            variant="accent"
+                            disabled={!reward.eligible}
+                            loading={loading}
+                            onClick={() => handleRedeem(reward.id)}
+                          >
+                            Échanger
+                          </Button>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+        )}
+      </div>
+    </main>
+  );
+}
