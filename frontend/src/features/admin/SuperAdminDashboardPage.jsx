@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Check, Copy, ExternalLink, Layers, LogOut, Pencil, Plus, QrCode, Share2, Store, Trash2, X } from "lucide-react";
+import { Check, Copy, ExternalLink, Layers, LogOut, Pencil, Plus, Power, PowerOff, QrCode, Share2, Store, Trash2, X } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
@@ -46,7 +46,6 @@ export function SuperAdminDashboardPage() {
   const [merchantForm, setMerchantForm] = useState(EMPTY_MERCHANT_FORM);
   const [logoFile, setLogoFile] = useState(null);
   const [editingMerchant, setEditingMerchant] = useState(null);
-  const [activationLink, setActivationLink] = useState("");
   const [copiedActivation, setCopiedActivation] = useState(false);
 
   const [notice, setNotice] = useState("");
@@ -110,7 +109,6 @@ export function SuperAdminDashboardPage() {
     e.preventDefault();
     setNotice("");
     setError("");
-    setActivationLink("");
     try {
       if (editingMerchant) {
         const payload = {
@@ -164,11 +162,7 @@ export function SuperAdminDashboardPage() {
         const res = await api.post("/admin/merchants", formData, {
           headers: { "Content-Type": "multipart/form-data" },
         });
-        const url = res.data.data?.owner?.activation_url || "";
-        if (url) {
-          setActivationLink(url);
-        }
-        setNotice("Commerçant créé ! Envoyez le lien d'activation au propriétaire.");
+        setNotice("Commerçant créé avec succès.");
       }
 
       setMerchantForm(EMPTY_MERCHANT_FORM);
@@ -234,10 +228,33 @@ export function SuperAdminDashboardPage() {
     setError("");
   }
 
-  function handleCopyActivation(url) {
-    navigator.clipboard.writeText(url);
-    setCopiedActivation(true);
-    setTimeout(() => setCopiedActivation(false), 2000);
+  async function handleCopyActivation(url) {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopiedActivation(true);
+      setTimeout(() => setCopiedActivation(false), 2000);
+    } catch {
+      setError("Impossible de copier le lien d'activation.");
+    }
+  }
+
+  async function handleShareActivation(url) {
+    if (!navigator.share) {
+      await handleCopyActivation(url);
+      return;
+    }
+
+    try {
+      await navigator.share({
+        title: "Activation OneFidel",
+        text: "Bonjour ! Voici votre lien pour activer votre espace OneFidel :",
+        url,
+      });
+    } catch (error) {
+      if (error.name !== "AbortError") {
+        setError("Impossible de partager le lien d'activation.");
+      }
+    }
   }
 
   const availableStands = stands.filter((s) => s.status === "available");
@@ -647,42 +664,6 @@ export function SuperAdminDashboardPage() {
             </Card>
 
             <Card className="lg:col-span-3">
-              {activationLink && (
-                <div className="mb-5 rounded-2xl border border-[#19C37D]/30 bg-[#19C37D]/10 p-4">
-                  <p className="text-xs font-bold text-[#171717]">
-                    Lien d'activation à envoyer au commerçant :
-                  </p>
-                  <p className="mt-1 break-all text-xs font-semibold text-[#5B3DF5]">
-                    {activationLink}
-                  </p>
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      variant="secondary"
-                      onClick={() => handleCopyActivation(activationLink)}
-                    >
-                      {copiedActivation ? (
-                        <Check className="h-3.5 w-3.5 text-[#19C37D]" />
-                      ) : (
-                        <Copy className="h-3.5 w-3.5" />
-                      )}
-                      {copiedActivation ? "Copié !" : "Copier le lien"}
-                    </Button>
-                    <a
-                      href={`https://wa.me/?text=${encodeURIComponent(
-                        `Bonjour ! Voici votre lien pour activer votre espace OneFidel (email + mot de passe) : ${activationLink}`
-                      )}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      <Button variant="accent">
-                        <Share2 className="h-3.5 w-3.5" />
-                        Envoyer sur WhatsApp
-                      </Button>
-                    </a>
-                  </div>
-                </div>
-              )}
-
               <h2 className="mb-4 text-base font-bold text-[#171717]">Commerçants inscrits</h2>
               <div className="flex flex-col gap-3">
                 {merchants.map((m) => (
@@ -710,20 +691,52 @@ export function SuperAdminDashboardPage() {
                     </div>
                     <div className="flex items-center gap-2">
                       {m.owner?.activation_url && (
-                        <Button
-                          variant="outline"
-                          onClick={() => handleCopyActivation(m.owner.activation_url)}
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          Lien
-                        </Button>
+                        <>
+                          <Button
+                            variant="outline"
+                            className="h-11 w-11 p-0"
+                            title={copiedActivation ? "Lien copié" : "Copier le lien d'activation"}
+                            aria-label="Copier le lien d'activation"
+                            onClick={() => handleCopyActivation(m.owner.activation_url)}
+                          >
+                            {copiedActivation ? (
+                              <Check className="h-6 w-6 text-[#19C37D]" />
+                            ) : (
+                              <Copy className="h-6 w-6" />
+                            )}
+                          </Button>
+                          <Button
+                            variant="accent"
+                            className="h-11 w-11 p-0"
+                            title="Partager le lien d'activation"
+                            aria-label="Partager le lien d'activation"
+                            onClick={() => handleShareActivation(m.owner.activation_url)}
+                          >
+                            <Share2 className="h-6 w-6" />
+                          </Button>
+                        </>
                       )}
-                      <Button variant="secondary" onClick={() => openEditMerchant(m)}>
-                        <Pencil className="h-3.5 w-3.5" />
-                        Modifier
+                      <Button
+                        variant="secondary"
+                        className="h-11 w-11 p-0"
+                        title="Modifier le commerçant"
+                        aria-label="Modifier le commerçant"
+                        onClick={() => openEditMerchant(m)}
+                      >
+                        <Pencil className="h-6 w-6" />
                       </Button>
-                      <Button variant="outline" onClick={() => handleToggleMerchantStatus(m)}>
-                        {m.status === "active" ? "Désactiver" : "Activer"}
+                      <Button
+                        variant="outline"
+                        className="h-11 w-11 p-0"
+                        title={m.status === "active" ? "Désactiver le commerçant" : "Activer le commerçant"}
+                        aria-label={m.status === "active" ? "Désactiver le commerçant" : "Activer le commerçant"}
+                        onClick={() => handleToggleMerchantStatus(m)}
+                      >
+                        {m.status === "active" ? (
+                          <PowerOff className="h-6 w-6" />
+                        ) : (
+                          <Power className="h-6 w-6" />
+                        )}
                       </Button>
                       <button
                         onClick={() => handleDeleteMerchant(m.id)}

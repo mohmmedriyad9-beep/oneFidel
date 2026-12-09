@@ -147,6 +147,9 @@ App runs at `http://localhost:5173` (proxies `/api` to Laravel `http://127.0.0.1
 ### Phase 10 — PFE Report & Soutenance (`PENDING`)
 - [ ] Rapport de PFE (Cahier des charges, Analyse, UML, Architecture, Security, Testing) + Soutenance Slides + Live Demo Script + Jury Q&A.
 
+### Phase 11 — SEO, AEO & GEO (`PLANNED`)
+- [ ] After completing the current DevOps/deployment work and PFE deliverables, optimize the OneFidel app for Search Engine Optimization (SEO), Answer Engine Optimization (AEO), and Generative Engine Optimization (GEO).
+
 ---
 
 ## 5. Current Focus & Next Step
