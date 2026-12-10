@@ -27,7 +27,7 @@ class EnsureUserHasRole
             return response()->json(['message' => 'Le compte commerçant est inactif ou suspendu.'], 403);
         }
 
-        if ($user->isStaff() && !$user->merchant->isWithinWorkingHours()) {
+        if ($user->isStaff() && !$user->isWithinWorkingHours()) {
             return response()->json([
                 'message' => "Accès scanner fermé hors horaires d'ouverture.",
             ], 403);

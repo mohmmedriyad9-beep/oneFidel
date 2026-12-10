@@ -24,6 +24,21 @@ class NotificationController extends Controller
         return response()->json($logs);
     }
 
+    public function settings(Request $request): JsonResponse
+    {
+        $merchant = $request->user()->merchant;
+
+        abort_unless($merchant, 404, 'Commerçant introuvable.');
+
+        return response()->json([
+            'data' => [
+                'latitude' => $merchant->latitude,
+                'longitude' => $merchant->longitude,
+                'geofence_message' => $merchant->geofence_message,
+            ],
+        ]);
+    }
+
     public function updateSettings(Request $request): JsonResponse
     {
         if ($request->filled('google_review_url')) {

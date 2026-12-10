@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\ValidationException;
 
 class AuthController extends Controller
@@ -20,11 +21,12 @@ class AuthController extends Controller
     public function login(LoginRequest $request): JsonResponse
     {
         $credentials = $request->validated();
-        $identifier = $credentials['identifier'] ?? $credentials['email'];
+        $identifier = trim((string) ($credentials['identifier'] ?? $credentials['email']));
+        $emailIdentifier = mb_strtolower($identifier);
 
         $user = User::with('merchant')
-            ->where(function ($q) use ($identifier) {
-                $q->where('email', $identifier)
+            ->where(function ($q) use ($identifier, $emailIdentifier) {
+                $q->whereRaw('LOWER(email) = ?', [$emailIdentifier])
                     ->orWhere('phone', $identifier);
             })
             ->first();
@@ -33,6 +35,18 @@ class AuthController extends Controller
             return response()->json([
                 'message' => 'Identifiants invalides.',
             ], 401);
+        }
+
+        if (
+            $user
+            && $user->isMerchantOwner()
+            && $user->email
+            && mb_strtolower($identifier) === mb_strtolower($user->email)
+            && !$user->email_verified_at
+        ) {
+            return response()->json([
+                'message' => 'Vérifiez votre adresse e-mail depuis le message reçu avant de vous connecter avec celle-ci.',
+            ], 403);
         }
 
         if (!$user->is_active) {
@@ -47,7 +61,7 @@ class AuthController extends Controller
             ], 403);
         }
 
-        if ($user->isStaff() && !$user->merchant->isWithinWorkingHours()) {
+        if ($user->isStaff() && !$user->isWithinWorkingHours()) {
             return response()->json([
                 'message' => "Accès scanner fermé hors horaires d'ouverture.",
             ], 403);
@@ -60,6 +74,21 @@ class AuthController extends Controller
             'token_type' => 'Bearer',
             'user' => new UserResource($user),
         ]);
+    }
+
+    public function verifyMerchantEmail(Request $request, User $user, string $hash)
+    {
+        abort_unless($user->isMerchantOwner() && $user->email, 403, 'Lien de vérification invalide.');
+        abort_unless(hash_equals(sha1((string) $user->email), $hash), 403, 'Cette adresse e-mail a changé.');
+        abort_unless(URL::hasValidSignature($request), 403, 'Lien de vérification expiré ou invalide.');
+
+        if (!$user->email_verified_at) {
+            $user->forceFill(['email_verified_at' => now()])->save();
+        }
+
+        $frontendUrl = rtrim((string) env('FRONTEND_URL', 'http://localhost:5173'), '/');
+
+        return redirect()->away($frontendUrl . '/login?email_verified=1');
     }
 
     public function logout(Request $request): JsonResponse

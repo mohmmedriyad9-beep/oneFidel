@@ -1,19 +1,22 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
-import { BarChart3, Bell, Clock, Copy, Gift, LogOut, QrCode, Settings, Share2, Trash2, Users } from "lucide-react";
+import { BarChart3, Bell, Clock, Gift, LogOut, Pencil, QrCode, Settings, Share2, Copy, Store, Trash2, Users, X, CircleCheck, CircleX } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { api } from "../../lib/api";
 import { useAuth } from "../authentication/AuthContext";
+import { MerchantSettingsPage } from "./MerchantSettingsPage";
+import { LocationPicker } from "./LocationPicker";
 
 const TABS = [
   { id: "analytics", label: "Analytics", icon: BarChart3 },
   { id: "customers", label: "Clients", icon: Users },
-  { id: "program", label: "Programme & Récompenses", icon: Gift },
+  { id: "program", label: "Programme de fidélité", icon: Gift },
   { id: "staff", label: "Caissiers", icon: Settings },
   { id: "notifications", label: "Notifications", icon: Bell },
+  { id: "settings", label: "Paramètres", icon: Store },
 ];
 
 export function MerchantDashboardPage() {
@@ -24,24 +27,24 @@ export function MerchantDashboardPage() {
   const [customers, setCustomers] = useState([]);
   const [search, setSearch] = useState("");
   const [program, setProgram] = useState(null);
-  const [rewards, setRewards] = useState([]);
   const [staffList, setStaffList] = useState([]);
   const [logs, setLogs] = useState([]);
 
   // Forms
   const [staffForm, setStaffForm] = useState({ name: "" });
-  const [staffActivationUrl, setStaffActivationUrl] = useState("");
+  const [staffDialog, setStaffDialog] = useState(null);
+  const [staffSaving, setStaffSaving] = useState(false);
+  const [staffDeleteTarget, setStaffDeleteTarget] = useState(null);
+  const [staffDeleting, setStaffDeleting] = useState(false);
   const [hoursForm, setHoursForm] = useState({
     work_start_time: user?.merchant?.work_start_time || "",
     work_end_time: user?.merchant?.work_end_time || "",
   });
-  const [rewardForm, setRewardForm] = useState({ title: "", points_required: "", discount_dh: "" });
   const [broadcastBody, setBroadcastBody] = useState("");
   const [geoForm, setGeoForm] = useState({
     latitude: "",
     longitude: "",
     geofence_message: "",
-    google_review_url: "",
   });
 
   const [notice, setNotice] = useState("");
@@ -49,9 +52,10 @@ export function MerchantDashboardPage() {
 
   useEffect(() => {
     loadAnalytics();
-    loadProgramAndRewards();
+    loadProgram();
     loadStaff();
     loadLogs();
+    loadGeoSettings();
   }, []);
 
   useEffect(() => {
@@ -70,13 +74,9 @@ export function MerchantDashboardPage() {
     setCustomers(res.data.data || []);
   }
 
-  async function loadProgramAndRewards() {
-    const [progRes, rewRes] = await Promise.all([
-      api.get("/merchant/loyalty-program"),
-      api.get("/merchant/rewards"),
-    ]);
-    setProgram(progRes.data.data);
-    setRewards(rewRes.data.data || []);
+  async function loadProgram() {
+    const res = await api.get("/merchant/loyalty-program");
+    setProgram(res.data.data);
   }
 
   async function loadStaff() {
@@ -97,6 +97,7 @@ export function MerchantDashboardPage() {
       const res = await api.put("/merchant/loyalty-program", {
         points_dh_unit: program.points_dh_unit,
         points_per_unit: program.points_per_unit,
+        points_per_dh: Number(program.points_per_dh || 10),
         tampons_target: program.tampons_target,
         tampon_reward_label: program.tampon_reward_label,
         referral_sponsor_reward: program.referral_sponsor_reward,
@@ -109,58 +110,112 @@ export function MerchantDashboardPage() {
     }
   }
 
-  async function handleCreateReward(e) {
+  function openCreateStaffDialog() {
+    setStaffForm({ name: "" });
+    setHoursForm({
+      work_start_time: user?.merchant?.work_start_time || "",
+      work_end_time: user?.merchant?.work_end_time || "",
+    });
+    setNotice("");
+    setError("");
+    setStaffDialog({ mode: "create" });
+  }
+
+  function openEditStaffDialog(member) {
+    setStaffForm({ name: member.name || "" });
+    setHoursForm({
+      work_start_time: member.work_start_time || "",
+      work_end_time: member.work_end_time || "",
+    });
+    setNotice("");
+    setError("");
+    setStaffDialog({ mode: "edit", member });
+  }
+
+  async function handleSaveStaff(e) {
     e.preventDefault();
     setNotice("");
     setError("");
+    setStaffSaving(true);
+
     try {
-      await api.post("/merchant/rewards", {
-        title: rewardForm.title,
-        points_required: Number(rewardForm.points_required),
-        discount_dh: rewardForm.discount_dh ? Number(rewardForm.discount_dh) : null,
-      });
-      setRewardForm({ title: "", points_required: "", discount_dh: "" });
-      loadProgramAndRewards();
-      setNotice("Récompense ajoutée.");
+      if (staffDialog?.mode === "edit") {
+        await api.patch("/merchant/staff/" + staffDialog.member.id, {
+          name: staffForm.name,
+          work_start_time: hoursForm.work_start_time || null,
+          work_end_time: hoursForm.work_end_time || null,
+        });
+        await loadStaff();
+        setStaffDialog(null);
+        setNotice("Informations du caissier mises à jour.");
+      } else {
+        await api.post("/merchant/staff", {
+          name: staffForm.name,
+          work_start_time: hoursForm.work_start_time || null,
+          work_end_time: hoursForm.work_end_time || null,
+        });
+        setStaffDialog(null);
+        setNotice("Caissier ajouté. Il apparaît maintenant dans la liste.");
+        try {
+          await loadStaff();
+        } catch {
+          setError("Caissier ajouté, mais la liste n'a pas pu être actualisée.");
+        }
+      }
     } catch (err) {
-      setError(err.response?.data?.message || "Erreur lors de l'ajout.");
+      setError(
+        err.response?.data?.message ||
+          (staffDialog?.mode === "edit"
+            ? "Erreur lors de la modification du caissier."
+            : "Erreur lors de la création du caissier.")
+      );
+    } finally {
+      setStaffSaving(false);
     }
   }
 
-  async function handleDeleteReward(id) {
-    await api.delete(`/merchant/rewards/${id}`);
-    loadProgramAndRewards();
-  }
+  async function handleCopyActivationLink(member) {
+    const url = member.activation_url;
+    if (!url) return;
 
-  async function handleCreateStaff(e) {
-    e.preventDefault();
-    setNotice("");
-    setError("");
-    setStaffActivationUrl("");
     try {
-      const res = await api.post("/merchant/staff", { name: staffForm.name });
-      setStaffForm({ name: "" });
-      const url = res.data.data?.activation_url || "";
-      if (url) setStaffActivationUrl(url);
-      loadStaff();
-      setNotice("Caissier créé ! Envoyez-lui le lien d'activation.");
-    } catch (err) {
-      setError(err.response?.data?.message || "Erreur lors de la création du caissier.");
+      await navigator.clipboard.writeText(url);
+      setNotice("Lien d’activation copié.");
+      setError("");
+    } catch {
+      setError("Impossible de copier le lien d’activation.");
+      setNotice("");
     }
   }
 
-  async function handleSaveWorkingHours(e) {
-    e.preventDefault();
-    setNotice("");
-    setError("");
+  async function handleShareActivationLink(member) {
+    const url = member.activation_url;
+    if (!url) return;
+
+    const shareData = {
+      title: "Activation du compte caissier OneFidel",
+      text: `Lien d’activation pour ${member.name}`,
+      url,
+    };
+
     try {
-      await api.put("/merchant/working-hours", {
-        work_start_time: hoursForm.work_start_time || null,
-        work_end_time: hoursForm.work_end_time || null,
-      });
-      setNotice("Horaires d'accès du scanner mis à jour.");
+      if (typeof navigator.share === "function") {
+        await navigator.share(shareData);
+        return;
+      }
+
+      await navigator.clipboard.writeText(url);
+      setNotice("Lien copié. Vous pouvez le partager où vous voulez.");
+      setError("");
     } catch (err) {
-      setError(err.response?.data?.message || "Erreur lors de la mise à jour des horaires.");
+      if (err.name === "AbortError") return;
+      try {
+        await navigator.clipboard.writeText(url);
+        setNotice("Lien copié. Vous pouvez le partager où vous voulez.");
+        setError("");
+      } catch {
+        setError("Impossible de partager ou copier le lien d’activation.");
+      }
     }
   }
 
@@ -169,9 +224,21 @@ export function MerchantDashboardPage() {
     loadStaff();
   }
 
-  async function handleDeleteStaff(id) {
-    await api.delete(`/merchant/staff/${id}`);
-    loadStaff();
+  async function handleDeleteStaff() {
+    if (!staffDeleteTarget) return;
+
+    setStaffDeleting(true);
+    setError("");
+    try {
+      await api.delete("/merchant/staff/" + staffDeleteTarget.id);
+      setStaffDeleteTarget(null);
+      setNotice("Caissier supprimé.");
+      await loadStaff();
+    } catch (err) {
+      setError(err.response?.data?.message || "Erreur lors de la suppression du caissier.");
+    } finally {
+      setStaffDeleting(false);
+    }
   }
 
   async function handleBroadcast(e) {
@@ -188,16 +255,29 @@ export function MerchantDashboardPage() {
     }
   }
 
+  async function loadGeoSettings() {
+    try {
+      const res = await api.get("/merchant/notifications/settings");
+      setGeoForm((current) => ({
+        ...current,
+        latitude: res.data.data.latitude ?? "",
+        longitude: res.data.data.longitude ?? "",
+        geofence_message: res.data.data.geofence_message || "",
+      }));
+    } catch (err) {
+      setError(err.response?.data?.message || "Impossible de charger la géolocalisation.");
+    }
+  }
+
   async function handleGeoSave(e) {
     e.preventDefault();
     setNotice("");
     setError("");
     try {
       await api.put("/merchant/notifications/settings", {
-        latitude: geoForm.latitude ? Number(geoForm.latitude) : null,
-        longitude: geoForm.longitude ? Number(geoForm.longitude) : null,
+        latitude: geoForm.latitude !== "" ? Number(geoForm.latitude) : null,
+        longitude: geoForm.longitude !== "" ? Number(geoForm.longitude) : null,
         geofence_message: geoForm.geofence_message || null,
-        google_review_url: geoForm.google_review_url || null,
       });
       setNotice("Paramètres enregistrés.");
     } catch (err) {
@@ -263,12 +343,12 @@ export function MerchantDashboardPage() {
           })}
         </div>
 
-        {notice && (
+        {notice && !staffDialog && (
           <div className="rounded-xl bg-[#19C37D]/15 px-4 py-3 text-sm font-semibold text-[#19C37D]">
             {notice}
           </div>
         )}
-        {error && (
+        {error && !staffDialog && (
           <div className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-4 py-3 text-sm font-semibold text-[#171717]">
             {error}
           </div>
@@ -423,6 +503,18 @@ export function MerchantDashboardPage() {
                         setProgram({ ...program, points_per_unit: Number(e.target.value) })
                       }
                     />
+                    <Input
+                      type="number"
+                      min={1}
+                      label="Points nécessaires pour 1 DH (ex: 10 points = 1 DH)"
+                      value={program.points_per_dh || 10}
+                      onChange={(e) =>
+                        setProgram({ ...program, points_per_dh: Number(e.target.value) })
+                      }
+                    />
+                    <p className="text-xs text-[#171717]/60">
+                      Le client peut utiliser le nombre de points qu’il souhaite, dans la limite du montant de son achat.
+                    </p>
                   </>
                 )}
                 <Input
@@ -449,202 +541,90 @@ export function MerchantDashboardPage() {
               </form>
             </Card>
 
-            <Card>
-              <h2 className="mb-4 text-base font-bold text-[#171717]">
-                Paliers de Récompenses (POINTS)
-              </h2>
-              <form onSubmit={handleCreateReward} className="flex flex-col gap-3">
-                <Input
-                  label="Titre (ex: Réduction 20 DH)"
-                  value={rewardForm.title}
-                  onChange={(e) => setRewardForm({ ...rewardForm, title: e.target.value })}
-                  required
-                />
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    type="number"
-                    min={1}
-                    label="Points requis"
-                    value={rewardForm.points_required}
-                    onChange={(e) =>
-                      setRewardForm({ ...rewardForm, points_required: e.target.value })
-                    }
-                    required
-                  />
-                  <Input
-                    type="number"
-                    step="0.01"
-                    min={0}
-                    label="Réduction (DH)"
-                    value={rewardForm.discount_dh}
-                    onChange={(e) =>
-                      setRewardForm({ ...rewardForm, discount_dh: e.target.value })
-                    }
-                  />
-                </div>
-                <Button type="submit" variant="accent">
-                  Ajouter la récompense
-                </Button>
-              </form>
-
-              <div className="mt-4 flex flex-col gap-2">
-                {rewards.map((r) => (
-                  <div
-                    key={r.id}
-                    className="flex items-center justify-between rounded-xl bg-[#F7F7FA] px-3.5 py-2.5 text-sm"
-                  >
-                    <div>
-                      <p className="font-bold text-[#171717]">{r.title}</p>
-                      <p className="text-xs text-[#171717]/60">
-                        {r.points_required} pts {r.discount_dh ? `• -${r.discount_dh} DH` : ""}
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => handleDeleteReward(r.id)}
-                      className="text-[#171717]/50 hover:text-[#171717] cursor-pointer"
-                    >
-                      <Trash2 className="h-4 w-4" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            </Card>
           </div>
         )}
 
         {/* TAB 4: STAFF */}
         {activeTab === "staff" && (
-          <div className="grid gap-4 md:grid-cols-2">
-            <div className="flex flex-col gap-4">
-              <Card>
-                <h2 className="mb-4 text-base font-bold text-[#171717]">Ajouter un Caissier</h2>
-                <form onSubmit={handleCreateStaff} className="flex flex-col gap-3">
-                  <Input
-                    label="Nom complet *"
-                    placeholder="Ex: Youssef Caissier"
-                    value={staffForm.name}
-                    onChange={(e) => setStaffForm({ name: e.target.value })}
-                    required
-                  />
-                  <Button type="submit" variant="primary" className="mt-1">
-                    Générer le lien d'activation
-                  </Button>
-                </form>
-
-                {staffActivationUrl && (
-                  <div className="mt-4 rounded-xl border border-[#19C37D]/30 bg-[#19C37D]/10 p-3.5 text-xs">
-                    <p className="font-bold text-[#171717]">
-                      Lien d'activation pour le caissier :
-                    </p>
-                    <p className="mt-1 break-all font-semibold text-[#5B3DF5]">
-                      {staffActivationUrl}
-                    </p>
-                    <div className="mt-2.5 flex flex-wrap gap-2">
-                      <Button
-                        variant="secondary"
-                        onClick={() => navigator.clipboard.writeText(staffActivationUrl)}
-                      >
-                        <Copy className="h-3.5 w-3.5" />
-                        Copier
-                      </Button>
-                      <a
-                        href={`https://wa.me/?text=${encodeURIComponent(
-                          `Bonjour ! Voici votre lien pour activer votre accès Scanner OneFidel : ${staffActivationUrl}`
-                        )}`}
-                        target="_blank"
-                        rel="noreferrer"
-                      >
-                        <Button variant="accent">
-                          <Share2 className="h-3.5 w-3.5" />
-                          WhatsApp
-                        </Button>
-                      </a>
-                    </div>
-                  </div>
-                )}
-              </Card>
-
-              <Card>
-                <div className="mb-3 flex items-center gap-2">
-                  <Clock className="h-4 w-4 text-[#5B3DF5]" />
-                  <h2 className="text-base font-bold text-[#171717]">
-                    Horaires d'ouverture (Scanner Caissiers)
-                  </h2>
-                </div>
-                <p className="mb-3 text-xs text-[#171717]/60">
-                  En dehors de ces horaires, l'accès scanner des caissiers est bloqué automatiquement.
-                </p>
-                <form onSubmit={handleSaveWorkingHours} className="flex flex-col gap-3">
-                  <div className="grid grid-cols-2 gap-2">
-                    <Input
-                      type="time"
-                      label="Ouverture"
-                      value={hoursForm.work_start_time}
-                      onChange={(e) =>
-                        setHoursForm({ ...hoursForm, work_start_time: e.target.value })
-                      }
-                    />
-                    <Input
-                      type="time"
-                      label="Fermeture"
-                      value={hoursForm.work_end_time}
-                      onChange={(e) =>
-                        setHoursForm({ ...hoursForm, work_end_time: e.target.value })
-                      }
-                    />
-                  </div>
-                  <div className="flex gap-2">
-                    <Button type="submit" variant="primary" className="flex-1">
-                      Enregistrer
-                    </Button>
-                    <Button
-                      variant="outline"
-                      onClick={() => {
-                        setHoursForm({ work_start_time: "", work_end_time: "" });
-                        api.put("/merchant/working-hours", {
-                          work_start_time: null,
-                          work_end_time: null,
-                        });
-                        setNotice("Restriction horaire désactivée (24h/24).");
-                      }}
-                    >
-                      24h/24
-                    </Button>
-                  </div>
-                </form>
-              </Card>
-            </div>
-
+          <div className="flex flex-col gap-4">
             <Card>
-              <h2 className="mb-4 text-base font-bold text-[#171717]">Équipe Caissiers</h2>
-              <div className="flex flex-col gap-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 className="text-base font-bold text-[#171717]">Équipe Caissiers</h2>
+                  <p className="mt-1 text-xs text-[#171717]/60">
+                    Gérez les accès et les informations de votre équipe.
+                  </p>
+                </div>
+                <Button variant="primary" onClick={openCreateStaffDialog}>
+                  <Users className="h-4 w-4" />
+                  Ajouter un caissier
+                </Button>
+              </div>
+
+              <div className="mt-4 flex flex-col gap-2.5">
                 {staffList.map((member) => (
                   <div
                     key={member.id}
-                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F7FA] px-4 py-3"
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F7FA] px-4 py-3"
                   >
-                    <div>
+                    <div className="min-w-0">
                       <p className="text-sm font-bold text-[#171717]">{member.name}</p>
                       <p className="text-xs text-[#171717]/60">
                         {member.phone || "En attente d'activation OTP"}
                       </p>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-2">
                       {member.activation_url && (
-                        <Button
-                          variant="secondary"
-                          onClick={() => navigator.clipboard.writeText(member.activation_url)}
-                        >
-                          <Copy className="h-3.5 w-3.5" />
-                          Lien
-                        </Button>
+                        <>
+                          <Button
+                            variant="outline"
+                            title="Copier le lien"
+                            aria-label="Copier le lien"
+                            className="h-10 w-10 !p-0"
+                            onClick={() => handleCopyActivationLink(member)}
+                          >
+                            <Copy className="h-4 w-4" />
+                          </Button>
+                          <Button
+                            variant="secondary"
+                            title="Partager le lien"
+                            aria-label="Partager le lien"
+                            className="h-10 w-10 !p-0"
+                            onClick={() => handleShareActivationLink(member)}
+                          >
+                            <Share2 className="h-4 w-4" />
+                          </Button>
+                        </>
                       )}
-                      <Button variant="outline" onClick={() => handleToggleStaff(member)}>
-                        {member.is_active ? "Actif" : "Désactivé"}
+                      <Button
+                        variant="outline"
+                        title="Modifier le caissier"
+                        aria-label="Modifier le caissier"
+                        className="h-10 w-10 !p-0"
+                        onClick={() => openEditStaffDialog(member)}
+                      >
+                        <Pencil className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        title={member.is_active ? "Désactiver le caissier" : "Activer le caissier"}
+                        aria-label={member.is_active ? "Désactiver le caissier" : "Activer le caissier"}
+                        className="h-10 w-10 !p-0"
+                        onClick={() => handleToggleStaff(member)}
+                      >
+                        {member.is_active
+                          ? <CircleCheck className="h-4 w-4 text-[#19C37D]" />
+                          : <CircleX className="h-4 w-4 text-[#171717]/50" />}
                       </Button>
                       <button
-                        onClick={() => handleDeleteStaff(member.id)}
-                        className="text-[#171717]/50 hover:text-[#171717] cursor-pointer"
+                        type="button"
+                        title={"Supprimer " + member.name}
+                        aria-label={"Supprimer " + member.name}
+                        onClick={() => {
+                          setError("");
+                          setStaffDeleteTarget(member);
+                        }}
+                        className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[#171717]/15 bg-white text-[#171717]/50 transition hover:bg-[#F7F7FA] hover:text-[#171717]"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -652,12 +632,175 @@ export function MerchantDashboardPage() {
                   </div>
                 ))}
                 {staffList.length === 0 && (
-                  <p className="text-xs text-[#171717]/50">Aucun caissier enregistré.</p>
+                  <p className="rounded-xl bg-[#F7F7FA] px-4 py-5 text-sm text-[#171717]/55">
+                    Aucun caissier enregistré.
+                  </p>
                 )}
               </div>
             </Card>
+
+            {staffDeleteTarget && (
+              <div
+                className="fixed inset-0 z-[60] flex items-center justify-center bg-[#171717]/50 p-4"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget && !staffDeleting) {
+                    setStaffDeleteTarget(null);
+                  }
+                }}
+              >
+                <section
+                  role="alertdialog"
+                  aria-modal="true"
+                  aria-labelledby="staff-delete-title"
+                  aria-describedby="staff-delete-description"
+                  className="w-full max-w-md rounded-2xl bg-white p-5 shadow-2xl"
+                >
+                  <h2 id="staff-delete-title" className="text-lg font-bold text-[#171717]">
+                    Supprimer le caissier ?
+                  </h2>
+                  <p id="staff-delete-description" className="mt-2 text-sm text-[#171717]/65">
+                    Êtes-vous sûr de vouloir supprimer <strong>{staffDeleteTarget.name}</strong> ?
+                    Cette action est définitive.
+                  </p>
+                  {error && (
+                    <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                      {error}
+                    </p>
+                  )}
+                  <div className="mt-5 flex justify-end gap-2">
+                    <Button
+                      variant="outline"
+                      disabled={staffDeleting}
+                      onClick={() => setStaffDeleteTarget(null)}
+                    >
+                      Non, revenir
+                    </Button>
+                    <Button
+                      variant="primary"
+                      loading={staffDeleting}
+                      className="bg-red-600 hover:bg-red-700"
+                      onClick={handleDeleteStaff}
+                    >
+                      Oui, supprimer
+                    </Button>
+                  </div>
+                </section>
+              </div>
+            )}
+
+            {staffDialog && (
+              <div
+                className="fixed inset-0 z-50 flex items-center justify-center bg-[#171717]/50 p-4"
+                onMouseDown={(e) => {
+                  if (e.target === e.currentTarget) setStaffDialog(null);
+                }}
+              >
+                <section
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="staff-dialog-title"
+                  className="max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-2xl bg-white p-5 shadow-2xl"
+                >
+                  <div className="mb-5 flex items-start justify-between gap-4">
+                    <div>
+                      <h2 id="staff-dialog-title" className="text-lg font-bold text-[#171717]">
+                        {staffDialog.mode === "edit" ? "Modifier un caissier" : "Ajouter un Caissier"}
+                      </h2>
+                      <p className="mt-1 text-sm text-[#171717]/60">
+                        {staffDialog.mode === "edit"
+                          ? "Modifiez les informations et les horaires de ce caissier."
+                          : "Créez son accès au scanner et définissez ses horaires."}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      aria-label="Fermer"
+                      onClick={() => setStaffDialog(null)}
+                      className="rounded-lg p-2 text-[#171717]/60 hover:bg-[#F7F7FA]"
+                    >
+                      <X className="h-5 w-5" />
+                    </button>
+                  </div>
+
+                  {notice && (
+                    <div className="mb-4 rounded-xl bg-[#19C37D]/15 px-4 py-3 text-sm font-semibold text-[#19C37D]">
+                      {notice}
+                    </div>
+                  )}
+                  {error && (
+                    <div className="mb-4 rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-4 py-3 text-sm font-semibold text-[#171717]">
+                      {error}
+                    </div>
+                  )}
+
+                  <form id="staff-create-form" onSubmit={handleSaveStaff} className="flex flex-col gap-3">
+                    <Input
+                      label="Nom complet *"
+                      placeholder="Ex: Youssef Caissier"
+                      value={staffForm.name}
+                      onChange={(e) => setStaffForm({ name: e.target.value })}
+                      required
+                    />
+
+                  </form>
+
+                  <div className="mt-6 border-t border-[#171717]/10 pt-5">
+                      <div className="mb-3 flex items-center gap-2">
+                        <Clock className="h-4 w-4 text-[#5B3DF5]" />
+                        <h3 className="text-base font-bold text-[#171717]">
+                          Horaires d’accès du scanner
+                        </h3>
+                      </div>
+                      <p className="mb-3 text-xs text-[#171717]/60">
+                        En dehors de ces horaires, l'accès scanner de ce caissier est bloqué automatiquement.
+                        Choisissez 24h/24 pour autoriser l'accès à toute heure.
+                      </p>
+                      <div className="flex flex-col gap-3">
+                        <div className="grid grid-cols-2 gap-2">
+                          <Input
+                            type="time"
+                            label="Ouverture"
+                            value={hoursForm.work_start_time}
+                            onChange={(e) =>
+                              setHoursForm({ ...hoursForm, work_start_time: e.target.value })
+                            }
+                          />
+                          <Input
+                            type="time"
+                            label="Fermeture"
+                            value={hoursForm.work_end_time}
+                            onChange={(e) =>
+                              setHoursForm({ ...hoursForm, work_end_time: e.target.value })
+                            }
+                          />
+                        </div>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          onClick={() => setHoursForm({ work_start_time: "", work_end_time: "" })}
+                        >
+                          24h/24
+                        </Button>
+                      </div>
+                    </div>
+                  <Button
+                    type="submit"
+                    form="staff-create-form"
+                    variant={staffDialog.mode === "create" ? "accent" : "primary"}
+                    loading={staffSaving}
+                    className="mt-5 w-full"
+                  >
+                    {staffDialog.mode === "create"
+                      ? "Ajouter le caissier et générer son lien"
+                      : "Enregistrer les modifications"}
+                  </Button>
+                </section>
+              </div>
+            )}
           </div>
         )}
+
+        {activeTab === "settings" && <MerchantSettingsPage />}
 
         {/* TAB 5: NOTIFICATIONS */}
         {activeTab === "notifications" && (
@@ -695,34 +838,20 @@ export function MerchantDashboardPage() {
 
             <Card>
               <h2 className="mb-3 text-base font-bold text-[#171717]">
-                Géolocalisation & Avis Google
+                Géolocalisation
               </h2>
               <form onSubmit={handleGeoSave} className="flex flex-col gap-3">
-                <div className="grid grid-cols-2 gap-2">
-                  <Input
-                    label="Latitude"
-                    placeholder="33.5731"
-                    value={geoForm.latitude}
-                    onChange={(e) => setGeoForm({ ...geoForm, latitude: e.target.value })}
-                  />
-                  <Input
-                    label="Longitude"
-                    placeholder="-7.5898"
-                    value={geoForm.longitude}
-                    onChange={(e) => setGeoForm({ ...geoForm, longitude: e.target.value })}
-                  />
-                </div>
+                <LocationPicker
+                  value={geoForm}
+                  onChange={(coordinates) =>
+                    setGeoForm((current) => ({ ...current, ...coordinates }))
+                  }
+                />
                 <Input
                   label="Message de proximité"
                   placeholder="Vous êtes près de notre boutique !"
                   value={geoForm.geofence_message}
                   onChange={(e) => setGeoForm({ ...geoForm, geofence_message: e.target.value })}
-                />
-                <Input
-                  label="Lien Google Review"
-                  placeholder="https://g.page/..."
-                  value={geoForm.google_review_url}
-                  onChange={(e) => setGeoForm({ ...geoForm, google_review_url: e.target.value })}
                 />
                 <Button type="submit" variant="accent">
                   Enregistrer les paramètres

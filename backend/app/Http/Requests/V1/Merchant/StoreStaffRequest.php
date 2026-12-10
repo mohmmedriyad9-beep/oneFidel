@@ -18,6 +18,8 @@ class StoreStaffRequest extends FormRequest
     {
         return [
             'name' => ['required', 'string', 'max:150'],
+            'work_start_time' => ['nullable', 'date_format:H:i', 'required_with:work_end_time'],
+            'work_end_time' => ['nullable', 'date_format:H:i', 'required_with:work_start_time'],
         ];
     }
 }

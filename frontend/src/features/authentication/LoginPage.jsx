@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Link, Navigate, useNavigate } from "react-router-dom";
+import { Link, Navigate, useNavigate, useSearchParams } from "react-router-dom";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
@@ -8,6 +8,7 @@ import { getDefaultRouteForRole, useAuth } from "./AuthContext";
 export function LoginPage() {
   const { user, login } = useAuth();
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -53,6 +54,11 @@ export function LoginPage() {
             </p>
           </div>
 
+          {searchParams.get("email_verified") === "1" && (
+            <div className="mb-4 rounded-xl bg-[#19C37D]/15 px-4 py-3 text-sm font-semibold text-[#171717]">
+              Adresse e-mail vérifiée. Vous pouvez maintenant vous connecter.
+            </div>
+          )}
           {error && (
             <div className="mb-4 rounded-xl border border-[#171717]/15 bg-[#F7F7FA] px-4 py-3 text-sm font-semibold text-[#171717]">
               {error}

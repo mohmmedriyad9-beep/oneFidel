@@ -7,8 +7,9 @@ use App\Http\Controllers\Api\V1\AuthController;
 use App\Http\Controllers\Api\V1\Merchant\AnalyticsController;
 use App\Http\Controllers\Api\V1\Merchant\CustomerController as MerchantCustomerController;
 use App\Http\Controllers\Api\V1\Merchant\LoyaltyProgramController;
+use App\Http\Controllers\Api\V1\Merchant\LocationSearchController;
+use App\Http\Controllers\Api\V1\Merchant\MerchantSettingsController;
 use App\Http\Controllers\Api\V1\Merchant\NotificationController;
-use App\Http\Controllers\Api\V1\Merchant\RewardController;
 use App\Http\Controllers\Api\V1\Merchant\ScannerController;
 use App\Http\Controllers\Api\V1\Merchant\StaffController;
 use App\Http\Controllers\Api\V1\Public\ActivationController;
@@ -50,8 +51,12 @@ Route::prefix('v1')->group(function () {
     Route::post('/auth/login', [AuthController::class, 'login'])->middleware('throttle:10,1');
     Route::post('/auth/forgot-password', [AuthController::class, 'forgotPassword'])->middleware('throttle:5,1');
     Route::post('/auth/reset-password', [AuthController::class, 'resetPassword'])->middleware('throttle:10,1');
+    Route::get('/auth/verify-email/{user}/{hash}', [AuthController::class, 'verifyMerchantEmail'])
+        ->middleware(['signed', 'throttle:10,1'])
+        ->name('merchant.email.verify');
     Route::get('/auth/activate/{token}', [ActivationController::class, 'show']);
     Route::post('/auth/activate/{token}/send-otp', [ActivationController::class, 'sendOtp'])->middleware('throttle:5,1');
+    Route::post('/auth/activate/{token}/verify-otp', [ActivationController::class, 'verifyOtp'])->middleware('throttle:10,1');
     Route::post('/auth/activate/{token}/complete', [ActivationController::class, 'complete'])->middleware('throttle:10,1');
     Route::get('/stands/{standCode}', [PublicStandController::class, 'show']);
     Route::post('/stands/{standCode}/register', [PublicStandController::class, 'register'])->middleware('throttle:20,1');
@@ -77,13 +82,19 @@ Route::prefix('v1')->group(function () {
         Route::prefix('merchant')->middleware('role:MERCHANT_OWNER')->group(function () {
             Route::apiResource('/staff', StaffController::class)->except(['show']);
             Route::put('/working-hours', [StaffController::class, 'updateWorkingHours']);
-            Route::apiResource('/rewards', RewardController::class)->except(['show']);
+            Route::get('/settings/profile', [MerchantSettingsController::class, 'show']);
+            Route::post('/settings/profile', [MerchantSettingsController::class, 'update']);
+            Route::put('/settings/password', [MerchantSettingsController::class, 'updatePassword']);
+            Route::post('/settings/phone/request-otp', [MerchantSettingsController::class, 'requestPhoneOtp'])->middleware('throttle:5,1');
+            Route::post('/settings/phone/confirm-otp', [MerchantSettingsController::class, 'confirmPhoneOtp'])->middleware('throttle:10,1');
             Route::get('/loyalty-program', [LoyaltyProgramController::class, 'show']);
             Route::put('/loyalty-program', [LoyaltyProgramController::class, 'update']);
             Route::get('/customers', [MerchantCustomerController::class, 'index']);
             Route::get('/analytics', [AnalyticsController::class, 'index']);
             Route::get('/notifications/logs', [NotificationController::class, 'logs']);
+            Route::get('/notifications/settings', [NotificationController::class, 'settings']);
             Route::put('/notifications/settings', [NotificationController::class, 'updateSettings']);
+            Route::get('/notifications/location-search', LocationSearchController::class)->middleware('throttle:60,1');
             Route::post('/notifications/broadcast', [NotificationController::class, 'broadcast']);
         });
 

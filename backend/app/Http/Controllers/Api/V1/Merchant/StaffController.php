@@ -10,6 +10,7 @@ use App\Services\AuditService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\AnonymousResourceCollection;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 
@@ -34,16 +35,28 @@ class StaffController extends Controller
         $owner = $request->user();
         $validated = $request->validated();
 
-        $staff = User::create([
-            'name' => $validated['name'],
-            'email' => null,
-            'phone' => null,
-            'password' => null,
-            'role' => User::ROLE_MERCHANT_STAFF,
-            'merchant_id' => $owner->merchant_id,
-            'is_active' => true,
-            'onboarding_token' => Str::random(64),
-        ]);
+        $staff = DB::transaction(function () use ($owner, $validated) {
+            $staff = User::create([
+                'name' => $validated['name'],
+                'email' => null,
+                'phone' => null,
+                'password' => null,
+                'role' => User::ROLE_MERCHANT_STAFF,
+                'merchant_id' => $owner->merchant_id,
+                'work_start_time' => $validated['work_start_time'] ?? null,
+                'work_end_time' => $validated['work_end_time'] ?? null,
+                'is_active' => true,
+                'onboarding_token' => Str::random(64),
+            ]);
+
+            // Keep the shop hours as the default for the next cashier form.
+            $owner->merchant()->update([
+                'work_start_time' => $validated['work_start_time'] ?? null,
+                'work_end_time' => $validated['work_end_time'] ?? null,
+            ]);
+
+            return $staff;
+        });
 
         $this->auditService->log(
             actor: $owner,
@@ -67,6 +80,8 @@ class StaffController extends Controller
         $validated = $request->validate([
             'name' => ['sometimes', 'string', 'max:150'],
             'is_active' => ['sometimes', 'boolean'],
+            'work_start_time' => ['sometimes', 'nullable', 'date_format:H:i', 'required_with:work_end_time'],
+            'work_end_time' => ['sometimes', 'nullable', 'date_format:H:i', 'required_with:work_start_time'],
             'password' => ['sometimes', 'string', 'min:8', 'max:100'],
         ]);
 
@@ -74,7 +89,7 @@ class StaffController extends Controller
             $validated['password'] = Hash::make($validated['password']);
         }
 
-        $oldValues = $staff->only(['name', 'is_active']);
+        $oldValues = $staff->only(['name', 'is_active', 'work_start_time', 'work_end_time']);
         $staff->update($validated);
 
         if (!$staff->is_active) {
@@ -86,7 +101,7 @@ class StaffController extends Controller
             action: 'staff.updated',
             entity: $staff,
             oldValues: $oldValues,
-            newValues: $staff->only(['name', 'is_active']),
+            newValues: $staff->only(['name', 'is_active', 'work_start_time', 'work_end_time']),
             ipAddress: $request->ip()
         );
 

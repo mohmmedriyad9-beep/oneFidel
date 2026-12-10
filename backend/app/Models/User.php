@@ -30,6 +30,8 @@ class User extends Authenticatable
         'password',
         'role',
         'merchant_id',
+        'work_start_time',
+        'work_end_time',
         'is_active',
         'onboarding_token',
     ];
@@ -73,5 +75,22 @@ class User extends Authenticatable
     public function isStaff(): bool
     {
         return $this->role === self::ROLE_MERCHANT_STAFF;
+    }
+
+    public function isWithinWorkingHours(): bool
+    {
+        if (!$this->work_start_time || !$this->work_end_time) {
+            return true;
+        }
+
+        $now = now()->format('H:i:s');
+        $start = substr((string) $this->work_start_time, 0, 8);
+        $end = substr((string) $this->work_end_time, 0, 8);
+
+        if ($start <= $end) {
+            return $now >= $start && $now <= $end;
+        }
+
+        return $now >= $start || $now <= $end;
     }
 }
