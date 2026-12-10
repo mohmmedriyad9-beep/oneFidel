@@ -55,6 +55,27 @@ class StandManagementService
     }
 
     /**
+     * Create and assign a fresh stand to a merchant.
+     */
+    public function createNewForMerchant(
+        Merchant $merchant,
+        User $actor,
+        ?string $ipAddress = null
+    ): Stand {
+        return DB::transaction(function () use ($merchant, $actor, $ipAddress) {
+            $stand = $this->createBatch(1, $actor, $ipAddress)->firstOrFail();
+
+            return $this->assignToMerchant(
+                stand: $stand,
+                merchant: $merchant,
+                actor: $actor,
+                notes: 'Nouveau stand créé lors de la création du commerçant',
+                ipAddress: $ipAddress
+            );
+        });
+    }
+
+    /**
      * Assign an available stand to an active merchant atomically.
      */
     public function assignToMerchant(
@@ -65,14 +86,23 @@ class StandManagementService
         ?string $ipAddress = null
     ): Stand {
         return DB::transaction(function () use ($stand, $merchant, $actor, $notes, $ipAddress) {
-            /** @var Stand $lockedStand */
-            $lockedStand = Stand::whereKey($stand->id)->lockForUpdate()->firstOrFail();
+            /** @var Merchant $lockedMerchant */
+            $lockedMerchant = Merchant::whereKey($merchant->id)->lockForUpdate()->firstOrFail();
 
-            if (!$merchant->isActive()) {
+            if (!$lockedMerchant->isActive()) {
                 throw ValidationException::withMessages([
                     'merchant_id' => ['Le commerçant doit être actif pour recevoir un stand.'],
                 ]);
             }
+
+            if (Stand::where('assigned_merchant_id', $lockedMerchant->id)->exists()) {
+                throw ValidationException::withMessages([
+                    'merchant_id' => ['Ce commerçant a déjà un stand attribué. Libérez-le avant d’en attribuer un autre.'],
+                ]);
+            }
+
+            /** @var Stand $lockedStand */
+            $lockedStand = Stand::whereKey($stand->id)->lockForUpdate()->firstOrFail();
 
             if (!$lockedStand->isAvailable()) {
                 throw ValidationException::withMessages([
@@ -94,7 +124,7 @@ class StandManagementService
 
             StandAssignment::create([
                 'stand_id' => $lockedStand->id,
-                'merchant_id' => $merchant->id,
+                'merchant_id' => $lockedMerchant->id,
                 'assigned_by' => $actor->id,
                 'assigned_at' => $now,
                 'notes' => $notes,
@@ -107,9 +137,9 @@ class StandManagementService
                 oldValues: $oldValues,
                 newValues: [
                     'status' => Stand::STATUS_ASSIGNED,
-                    'assigned_merchant_id' => $merchant->id,
+                    'assigned_merchant_id' => $lockedMerchant->id,
                 ],
-                merchantId: $merchant->id,
+                merchantId: $lockedMerchant->id,
                 ipAddress: $ipAddress
             );
 

@@ -29,6 +29,7 @@ const EMPTY_MERCHANT_FORM = {
   points_per_unit: "1",
   referral_sponsor_reward: "1",
   referral_welcome_reward: "1",
+  stand_action: "",
   stand_id: "",
 };
 
@@ -40,13 +41,14 @@ export function SuperAdminDashboardPage() {
   const [stands, setStands] = useState([]);
   const [merchants, setMerchants] = useState([]);
 
-  const [batchCount, setBatchCount] = useState("5");
   const [assignMap, setAssignMap] = useState({});
 
   const [merchantForm, setMerchantForm] = useState(EMPTY_MERCHANT_FORM);
   const [logoFile, setLogoFile] = useState(null);
   const [editingMerchant, setEditingMerchant] = useState(null);
+  const [merchantModalOpen, setMerchantModalOpen] = useState(false);
   const [copiedActivation, setCopiedActivation] = useState(false);
+  const [pendingConfirmation, setPendingConfirmation] = useState(null);
 
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -64,19 +66,6 @@ export function SuperAdminDashboardPage() {
     setOverview(ovRes.data.data);
     setStands(stRes.data.data || []);
     setMerchants(meRes.data.data || []);
-  }
-
-  async function handleBatchStands(e) {
-    e.preventDefault();
-    setNotice("");
-    setError("");
-    try {
-      const res = await api.post("/admin/stands/batch", { count: Number(batchCount) });
-      setNotice(res.data.message);
-      loadAll();
-    } catch (err) {
-      setError(err.response?.data?.message || "Erreur lors de la création des stands.");
-    }
   }
 
   async function handleAssignStand(standId) {
@@ -103,6 +92,16 @@ export function SuperAdminDashboardPage() {
     } catch (err) {
       setError(err.response?.data?.message || "Impossible de libérer ce stand.");
     }
+  }
+
+  function requestUnassignConfirmation(stand) {
+    setPendingConfirmation({
+      action: "unassign-stand",
+      standId: stand.id,
+      title: "Libérer ce stand ?",
+      message: `Le stand ${stand.stand_code} sera remis dans le pool et pourra être attribué à un autre commerçant.`,
+      confirmLabel: "Oui, libérer",
+    });
   }
 
   async function handleSubmitMerchant(e) {
@@ -157,16 +156,24 @@ export function SuperAdminDashboardPage() {
         }
         formData.append("referral_sponsor_reward", merchantForm.referral_sponsor_reward || "0");
         formData.append("referral_welcome_reward", merchantForm.referral_welcome_reward || "0");
-        if (merchantForm.stand_id) formData.append("stand_id", merchantForm.stand_id);
-
-        const res = await api.post("/admin/merchants", formData, {
+        formData.append("stand_action", merchantForm.stand_action);
+        if (merchantForm.stand_action === "existing") {
+          formData.append("stand_id", merchantForm.stand_id);
+        }
+        await api.post("/admin/merchants", formData, {
           headers: { "Content-Type": "multipart/form-data" },
         });
-        setNotice("Commerçant créé avec succès.");
+        setNotice(
+          merchantForm.stand_action === "new"
+            ? "Commerçant créé avec un nouveau stand."
+            : "Commerçant créé avec le stand sélectionné."
+        );
       }
 
       setMerchantForm(EMPTY_MERCHANT_FORM);
       setLogoFile(null);
+      setEditingMerchant(null);
+      setMerchantModalOpen(false);
       loadAll();
     } catch (err) {
       const firstErr = err.response?.data?.errors
@@ -188,12 +195,37 @@ export function SuperAdminDashboardPage() {
   }
 
   async function handleDeleteMerchant(merchantId) {
-    await api.delete(`/admin/merchants/${merchantId}`);
-    if (editingMerchant?.id === merchantId) {
-      cancelEditMerchant();
+    try {
+      await api.delete(`/admin/merchants/${merchantId}`);
+      if (editingMerchant?.id === merchantId) {
+        cancelEditMerchant();
+      }
+      setNotice("Commerçant supprimé et stands libérés.");
+      loadAll();
+    } catch (err) {
+      setError(err.response?.data?.message || "Impossible de supprimer ce commerçant.");
     }
-    setNotice("Commerçant supprimé et stands libérés.");
-    loadAll();
+  }
+
+  function requestDeleteConfirmation(merchant) {
+    setPendingConfirmation({
+      action: "delete-merchant",
+      merchantId: merchant.id,
+      title: "Supprimer ce commerçant ?",
+      message: `${merchant.name} sera supprimé et son stand sera remis dans le pool.`,
+      confirmLabel: "Oui, supprimer",
+    });
+  }
+
+  async function confirmPendingAction() {
+    const confirmation = pendingConfirmation;
+    setPendingConfirmation(null);
+
+    if (confirmation?.action === "delete-merchant") {
+      await handleDeleteMerchant(confirmation.merchantId);
+    } else if (confirmation?.action === "unassign-stand") {
+      await handleUnassignStand(confirmation.standId);
+    }
   }
 
   function openEditMerchant(merchant) {
@@ -216,9 +248,17 @@ export function SuperAdminDashboardPage() {
       points_per_unit: String(merchant.loyalty_program?.points_per_unit ?? 1),
       referral_sponsor_reward: String(merchant.loyalty_program?.referral_sponsor_reward ?? 1),
       referral_welcome_reward: String(merchant.loyalty_program?.referral_welcome_reward ?? 1),
-      stand_id: "",
     });
-    window.scrollTo({ top: 0, behavior: "smooth" });
+    setMerchantModalOpen(true);
+  }
+
+  function openNewMerchant() {
+    setNotice("");
+    setError("");
+    setEditingMerchant(null);
+    setMerchantForm(EMPTY_MERCHANT_FORM);
+    setLogoFile(null);
+    setMerchantModalOpen(true);
   }
 
   function cancelEditMerchant() {
@@ -226,6 +266,7 @@ export function SuperAdminDashboardPage() {
     setMerchantForm(EMPTY_MERCHANT_FORM);
     setLogoFile(null);
     setError("");
+    setMerchantModalOpen(false);
   }
 
   async function handleCopyActivation(url) {
@@ -257,8 +298,10 @@ export function SuperAdminDashboardPage() {
     }
   }
 
-  const availableStands = stands.filter((s) => s.status === "available");
-  const activeMerchants = merchants.filter((m) => m.status === "active");
+  const availableStands = stands.filter((stand) => stand.status === "available");
+  const activeMerchants = merchants.filter(
+    (merchant) => merchant.status === "active" && !merchant.stands?.length
+  );
 
   return (
     <main className="min-h-screen bg-[#F7F7FA] p-4 py-6">
@@ -313,7 +356,7 @@ export function SuperAdminDashboardPage() {
             {notice}
           </div>
         )}
-        {error && (
+        {error && !merchantModalOpen && (
           <div className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-4 py-3 text-sm font-semibold text-[#171717]">
             {error}
           </div>
@@ -357,29 +400,6 @@ export function SuperAdminDashboardPage() {
         {activeTab === "stands" && (
           <div className="flex flex-col gap-4">
             <Card>
-              <h2 className="mb-3 text-base font-bold text-[#171717]">
-                Générer un lot de Stands QR
-              </h2>
-              <form onSubmit={handleBatchStands} className="flex flex-wrap items-end gap-3">
-                <div className="w-40">
-                  <Input
-                    type="number"
-                    min={1}
-                    max={100}
-                    label="Quantité (N)"
-                    value={batchCount}
-                    onChange={(e) => setBatchCount(e.target.value)}
-                    required
-                  />
-                </div>
-                <Button type="submit" variant="primary">
-                  <Plus className="h-4 w-4" />
-                  Générer
-                </Button>
-              </form>
-            </Card>
-
-            <Card>
               <h2 className="mb-3 text-base font-bold text-[#171717]">Pool des Stands</h2>
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-sm">
@@ -418,7 +438,7 @@ export function SuperAdminDashboardPage() {
                           {stand.status === "assigned" ? (
                             <Button
                               variant="outline"
-                              onClick={() => handleUnassignStand(stand.id)}
+                              onClick={() => requestUnassignConfirmation(stand)}
                             >
                               Libérer
                             </Button>
@@ -460,25 +480,37 @@ export function SuperAdminDashboardPage() {
         {/* TAB 3: MERCHANTS */}
         {activeTab === "merchants" && (
           <div className="grid gap-4 lg:grid-cols-5">
-            <Card className="lg:col-span-2">
-              <div className="mb-4 flex items-center justify-between">
-                <h2 className="text-base font-bold text-[#171717]">
+            {merchantModalOpen && (
+              <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#171717]/50 p-4 sm:items-center">
+                <div
+                  role="dialog"
+                  aria-modal="true"
+                  aria-labelledby="merchant-form-title"
+                  className="w-full max-w-2xl"
+                >
+                  <Card className="max-h-[calc(100vh-2rem)] overflow-y-auto p-6">
+                    {error && (
+                      <div className="mb-4 rounded-xl border border-[#171717]/15 bg-[#F7F7FA] px-4 py-3 text-sm font-semibold text-[#171717]">
+                        {error}
+                      </div>
+                    )}
+                    <div className="mb-4 flex items-center justify-between gap-3">
+                      <h2 id="merchant-form-title" className="text-base font-bold text-[#171717]">
                   {editingMerchant
                     ? `Modifier : ${editingMerchant.name}`
                     : "Onboarding Done-For-You (300 DH)"}
                 </h2>
-                {editingMerchant && (
-                  <button
-                    type="button"
-                    onClick={cancelEditMerchant}
-                    className="inline-flex items-center gap-1 text-xs font-semibold text-[#171717]/60 hover:text-[#171717] cursor-pointer"
-                  >
-                    <X className="h-4 w-4" />
-                    Annuler
-                  </button>
-                )}
-              </div>
-              <form onSubmit={handleSubmitMerchant} className="flex flex-col gap-3">
+                      <button
+                        type="button"
+                        title="Fermer"
+                        aria-label="Fermer"
+                        onClick={cancelEditMerchant}
+                        className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#171717]/15 text-[#171717]/60 hover:bg-[#F7F7FA] cursor-pointer"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                    <form onSubmit={handleSubmitMerchant} className="flex flex-col gap-3">
                 <Input
                   label="Nom du commerce *"
                   value={merchantForm.name}
@@ -531,7 +563,61 @@ export function SuperAdminDashboardPage() {
                     />
                   </div>
                 )}
-                <hr className="my-1 border-[#171717]/10" />
+                {!editingMerchant && (
+                  <>
+                    <fieldset className="flex flex-col gap-2">
+                      <legend className="mb-1 text-sm font-semibold text-[#171717]">
+                        Stand du commerçant *
+                      </legend>
+                      <label className="flex items-center gap-2 rounded-xl border border-[#171717]/15 px-3 py-2.5 text-sm">
+                        <input
+                          type="radio"
+                          name="stand_action"
+                          value="existing"
+                          checked={merchantForm.stand_action === "existing"}
+                          onChange={(e) =>
+                            setMerchantForm({ ...merchantForm, stand_action: e.target.value })
+                          }
+                          disabled={availableStands.length === 0}
+                          required
+                        />
+                        <span>Utiliser un stand disponible</span>
+                      </label>
+                      {merchantForm.stand_action === "existing" && (
+                        <select
+                          className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-3 py-2.5 text-sm"
+                          value={merchantForm.stand_id}
+                          onChange={(e) =>
+                            setMerchantForm({ ...merchantForm, stand_id: e.target.value })
+                          }
+                          required
+                        >
+                          <option value="">Choisir un stand...</option>
+                          {availableStands.map((stand) => (
+                            <option key={stand.id} value={stand.id}>
+                              {stand.stand_code}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <label className="flex items-center gap-2 rounded-xl border border-[#171717]/15 px-3 py-2.5 text-sm">
+                        <input
+                          type="radio"
+                          name="stand_action"
+                          value="new"
+                          checked={merchantForm.stand_action === "new"}
+                          onChange={(e) =>
+                            setMerchantForm({ ...merchantForm, stand_action: e.target.value })
+                          }
+                          required
+                        />
+                        <span>Créer un nouveau stand</span>
+                      </label>
+                    </fieldset>
+                    <hr className="my-1 border-[#171717]/10" />
+                  </>
+                )}
+                {editingMerchant && <hr className="my-1 border-[#171717]/10" />}
                 <Input
                   label="Nom du Propriétaire *"
                   value={merchantForm.owner_name}
@@ -635,36 +721,23 @@ export function SuperAdminDashboardPage() {
                   </div>
                 )}
 
-                {!editingMerchant && (
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-semibold text-[#171717]">
-                      Attribuer un Stand disponible
-                    </label>
-                    <select
-                      className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-3 py-2.5 text-sm"
-                      value={merchantForm.stand_id}
-                      onChange={(e) =>
-                        setMerchantForm({ ...merchantForm, stand_id: e.target.value })
-                      }
-                    >
-                      <option value="">Aucun stand pour l'instant</option>
-                      {availableStands.map((s) => (
-                        <option key={s.id} value={s.id}>
-                          {s.stand_code}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-
                 <Button type="submit" variant="primary" className="mt-2">
                   {editingMerchant ? "Enregistrer les modifications" : "Créer le commerçant"}
                 </Button>
-              </form>
-            </Card>
+                    </form>
+                  </Card>
+                </div>
+              </div>
+            )}
 
-            <Card className="lg:col-span-3">
-              <h2 className="mb-4 text-base font-bold text-[#171717]">Commerçants inscrits</h2>
+            <Card className="lg:col-span-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <h2 className="text-base font-bold text-[#171717]">Commerçants inscrits</h2>
+                <Button variant="primary" onClick={openNewMerchant}>
+                  <Plus className="h-4 w-4" />
+                  Ajouter commerçant
+                </Button>
+              </div>
               <div className="flex flex-col gap-3">
                 {merchants.map((m) => (
                   <div
@@ -739,7 +812,7 @@ export function SuperAdminDashboardPage() {
                         )}
                       </Button>
                       <button
-                        onClick={() => handleDeleteMerchant(m.id)}
+                        onClick={() => requestDeleteConfirmation(m)}
                         className="text-[#171717]/50 hover:text-[#171717] cursor-pointer"
                       >
                         <Trash2 className="h-4 w-4" />
@@ -752,6 +825,34 @@ export function SuperAdminDashboardPage() {
           </div>
         )}
       </div>
+      {pendingConfirmation && (
+        <div className="fixed inset-0 z-[60] flex items-center justify-center bg-[#171717]/50 p-4">
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="confirmation-title"
+            aria-describedby="confirmation-message"
+            className="w-full max-w-md"
+          >
+            <Card className="p-6">
+              <h2 id="confirmation-title" className="text-base font-bold text-[#171717]">
+                {pendingConfirmation.title}
+              </h2>
+              <p id="confirmation-message" className="mt-2 text-sm text-[#171717]/70">
+                {pendingConfirmation.message}
+              </p>
+              <div className="mt-5 flex justify-end gap-2">
+                <Button variant="secondary" onClick={() => setPendingConfirmation(null)}>
+                  Non
+                </Button>
+                <Button variant="primary" onClick={confirmPendingAction}>
+                  {pendingConfirmation.confirmLabel}
+                </Button>
+              </div>
+            </Card>
+          </div>
+        </div>
+      )}
     </main>
   );
 }

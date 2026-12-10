@@ -50,7 +50,8 @@ class StoreMerchantRequest extends FormRequest
             'referral_sponsor_reward' => ['nullable', 'integer', 'min:0', 'max:10000'],
             'referral_welcome_reward' => ['nullable', 'integer', 'min:0', 'max:10000'],
 
-            'stand_id' => ['nullable', 'integer', 'exists:stands,id'],
+            'stand_action' => ['required', Rule::in(['existing', 'new'])],
+            'stand_id' => ['required_if:stand_action,existing', 'nullable', 'integer', 'exists:stands,id'],
         ];
     }
 }

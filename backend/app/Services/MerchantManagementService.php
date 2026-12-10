@@ -67,13 +67,19 @@ class MerchantManagementService
                 'is_active' => true,
             ]);
 
-            if (!empty($data['stand_id'])) {
+            if ($data['stand_action'] === 'existing') {
                 $stand = Stand::findOrFail($data['stand_id']);
                 $this->standService->assignToMerchant(
                     stand: $stand,
                     merchant: $merchant,
                     actor: $actor,
                     notes: 'Attribution initiale lors de la création',
+                    ipAddress: $ipAddress
+                );
+            } else {
+                $this->standService->createNewForMerchant(
+                    merchant: $merchant,
+                    actor: $actor,
                     ipAddress: $ipAddress
                 );
             }
