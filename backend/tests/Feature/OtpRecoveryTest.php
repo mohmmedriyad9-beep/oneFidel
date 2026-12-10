@@ -8,7 +8,9 @@ use App\Models\LoyaltyProgram;
 use App\Models\Merchant;
 use App\Models\OtpVerification;
 use App\Models\Stand;
+use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Str;
 use Tests\TestCase;
 
@@ -82,5 +84,64 @@ class OtpRecoveryTest extends TestCase
         ])
             ->assertOk()
             ->assertJsonPath('pass_token', $passToken);
+    }
+
+    public function test_merchant_activation_requires_otp_verification_before_setting_password(): void
+    {
+        $merchant = Merchant::create([
+            'name' => 'Activation Test',
+            'slug' => 'activation-test',
+            'category' => 'cafe',
+            'status' => Merchant::STATUS_ACTIVE,
+        ]);
+
+        $activationToken = Str::random(64);
+        $owner = User::create([
+            'name' => 'Owner Test',
+            'email' => null,
+            'password' => null,
+            'role' => User::ROLE_MERCHANT_OWNER,
+            'merchant_id' => $merchant->id,
+            'is_active' => true,
+            'onboarding_token' => $activationToken,
+        ]);
+
+        $phone = '0612345678';
+        $otpResponse = $this->postJson("/api/v1/auth/activate/{$activationToken}/send-otp", [
+            'phone' => $phone,
+        ])->assertOk();
+        $code = $otpResponse->json('demo_code');
+
+        $this->postJson("/api/v1/auth/activate/{$activationToken}/complete", [
+            'phone' => $phone,
+            'password' => 'Password@123',
+            'password_confirmation' => 'Password@123',
+        ])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+        $this->assertNull($owner->fresh()->password);
+
+        $this->postJson("/api/v1/auth/activate/{$activationToken}/verify-otp", [
+            'phone' => $phone,
+            'code' => '999999',
+        ])->assertUnprocessable()->assertJsonValidationErrors('code');
+
+        $this->postJson("/api/v1/auth/activate/{$activationToken}/verify-otp", [
+            'phone' => $phone,
+            'code' => $code,
+        ])->assertOk()->assertJsonPath('verified', true);
+
+        $verifiedOtp = OtpVerification::latest('id')->firstOrFail();
+        $this->assertTrue($verifiedOtp->expires_at->isAfter(now()->addMinutes(9)));
+        $this->travel(6)->minutes();
+
+        $this->postJson("/api/v1/auth/activate/{$activationToken}/complete", [
+            'phone' => $phone,
+            'password' => 'Password@123',
+            'password_confirmation' => 'Password@123',
+        ])->assertOk();
+
+        $this->assertSame($phone, $owner->fresh()->phone);
+        $this->assertTrue(Hash::check('Password@123', $owner->fresh()->password));
+        $this->assertNull($owner->fresh()->onboarding_token);
     }
 }

@@ -81,14 +81,13 @@ class ActivationController extends Controller
         ]);
     }
 
-    public function complete(Request $request, string $token): JsonResponse
+    public function verifyOtp(Request $request, string $token): JsonResponse
     {
         $user = $this->findPendingUser($token);
 
         $validated = $request->validate([
-            'phone' => ['required', 'string', 'max:30', 'unique:users,phone'],
+            'phone' => ['required', 'string', 'max:30'],
             'code' => ['required', 'string', 'size:6'],
-            'password' => ['required', 'string', 'min:8', 'max:100', 'confirmed'],
         ]);
 
         $otp = OtpVerification::where('identifier', $validated['phone'])
@@ -117,21 +116,66 @@ class ActivationController extends Controller
             ]);
         }
 
-        DB::transaction(function () use ($user, $otp, $validated) {
-            $otp->update(['verified_at' => now()]);
+        $otp->update([
+            'verified_at' => now(),
+            'expires_at' => now()->addMinutes(10),
+        ]);
 
-            $user->update([
+        return response()->json([
+            'message' => 'Code OTP vérifié avec succès.',
+            'verified' => true,
+        ]);
+    }
+
+    public function complete(Request $request, string $token): JsonResponse
+    {
+        $user = $this->findPendingUser($token);
+
+        $validated = $request->validate([
+            'phone' => ['required', 'string', 'max:30', 'unique:users,phone'],
+            'password' => ['required', 'string', 'min:8', 'max:100', 'confirmed'],
+        ]);
+
+        $otp = OtpVerification::where('identifier', $validated['phone'])
+            ->where('merchant_id', $user->merchant_id)
+            ->latest('id')
+            ->first();
+
+        if (!$otp || !$otp->verified_at || $otp->isExpired()) {
+            throw ValidationException::withMessages([
+                'code' => ['Veuillez vérifier un code OTP valide avant de choisir votre mot de passe.'],
+            ]);
+        }
+
+        DB::transaction(function () use ($user, $otp, $validated, $token) {
+            $lockedUser = User::whereKey($user->id)
+                ->where('onboarding_token', $token)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            $lockedOtp = OtpVerification::whereKey($otp->id)
+                ->lockForUpdate()
+                ->firstOrFail();
+
+            if (!$lockedOtp->verified_at || $lockedOtp->isExpired()) {
+                throw ValidationException::withMessages([
+                    'code' => ['Veuillez vérifier un code OTP valide avant de choisir votre mot de passe.'],
+                ]);
+            }
+
+            $lockedUser->update([
                 'phone' => $validated['phone'],
                 'password' => Hash::make($validated['password']),
                 'onboarding_token' => null,
                 'is_active' => true,
             ]);
 
-            if ($user->isMerchantOwner() && $user->merchant && !$user->merchant->phone) {
-                $user->merchant->update(['phone' => $validated['phone']]);
+            if ($lockedUser->isMerchantOwner() && $lockedUser->merchant && !$lockedUser->merchant->phone) {
+                $lockedUser->merchant->update(['phone' => $validated['phone']]);
             }
         });
 
+        $user->refresh();
         $authToken = $user->createToken('auth-token', [$user->role])->plainTextToken;
 
         return response()->json([

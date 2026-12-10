@@ -54,6 +54,24 @@ export function MerchantActivationPage() {
     }
   }
 
+  async function handleVerifyOtp(e) {
+    e.preventDefault();
+    setError("");
+    setSubmitting(true);
+
+    try {
+      await api.post(`/auth/activate/${token}/verify-otp`, { phone, code });
+      setStep(3);
+    } catch (err) {
+      const firstErr = err.response?.data?.errors
+        ? Object.values(err.response.data.errors).flat()[0]
+        : null;
+      setError(firstErr || err.response?.data?.message || "Code OTP invalide.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   async function handleComplete(e) {
     e.preventDefault();
     setError("");
@@ -62,7 +80,6 @@ export function MerchantActivationPage() {
     try {
       const res = await api.post(`/auth/activate/${token}/complete`, {
         phone,
-        code,
         password,
         password_confirmation: passwordConfirmation,
       });
@@ -158,11 +175,11 @@ export function MerchantActivationPage() {
                 Recevoir le code OTP
               </Button>
             </form>
-          ) : (
-            <form onSubmit={handleComplete} className="mt-6 flex flex-col gap-3.5">
+          ) : step === 2 ? (
+            <form onSubmit={handleVerifyOtp} className="mt-6 flex flex-col gap-3.5">
               <div className="flex items-center gap-2 text-sm font-bold text-[#171717]">
                 <ShieldCheck className="h-4 w-4 text-[#19C37D]" />
-                <span>Étape 2 : Code OTP & Mot de passe</span>
+                <span>Étape 2 : Vérification du code OTP</span>
               </div>
 
               {demoCode && (
@@ -180,6 +197,16 @@ export function MerchantActivationPage() {
                 onChange={(e) => setCode(e.target.value)}
                 required
               />
+              <Button type="submit" variant="primary" loading={submitting} className="mt-1 w-full">
+                Vérifier le code
+              </Button>
+            </form>
+          ) : (
+            <form onSubmit={handleComplete} className="mt-6 flex flex-col gap-3.5">
+              <div className="flex items-center gap-2 text-sm font-bold text-[#171717]">
+                <CheckCircle2 className="h-4 w-4 text-[#19C37D]" />
+                <span>Étape 3 : Choisir un mot de passe</span>
+              </div>
               <Input
                 type="password"
                 label="Nouveau mot de passe (min 8) *"
@@ -195,8 +222,7 @@ export function MerchantActivationPage() {
                 required
               />
               <Button type="submit" variant="accent" loading={submitting} className="mt-1 w-full">
-                <CheckCircle2 className="h-4 w-4" />
-                Valider et accéder à mon espace
+                Accéder à mon espace
               </Button>
             </form>
           )}
