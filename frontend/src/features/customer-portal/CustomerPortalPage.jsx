@@ -60,7 +60,7 @@ export function CustomerPortalPage() {
     );
   }
 
-  const { pass, customer, merchant, loyalty_program: program, rewards } = data;
+  const { pass, customer, merchant, loyalty_program: program } = data;
   const tamponsTarget = program.tampons_target || 8;
 
   return (
@@ -126,21 +126,9 @@ export function CustomerPortalPage() {
               <p className="mt-1 text-3xl font-bold text-[#5B3DF5]">
                 {pass.points_balance} <span className="text-base">pts</span>
               </p>
-              {rewards?.length > 0 && (
-                <div className="mt-3 flex flex-col gap-1.5 text-left">
-                  {rewards.map((r) => (
-                    <div
-                      key={r.id}
-                      className="flex items-center justify-between rounded-xl bg-[#FFFFFF] px-3 py-2 text-xs"
-                    >
-                      <span className="font-semibold text-[#171717]">{r.title}</span>
-                      <Badge variant={pass.points_balance >= r.points_required ? "green" : "neutral"}>
-                        {r.points_required} pts
-                      </Badge>
-                    </div>
-                  ))}
-                </div>
-              )}
+              <p className="mt-2 text-sm font-semibold text-[#19C37D]">
+                Valeur des points : {(pass.points_balance / Math.max(1, Number(program.points_per_dh) || 10)).toFixed(2)} DH
+              </p>
             </div>
           )}
 

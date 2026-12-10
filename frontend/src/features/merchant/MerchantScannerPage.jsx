@@ -1,12 +1,13 @@
 import { useState } from "react";
 import { Link } from "react-router-dom";
-import { ArrowLeft, Check, Gift, LogOut, QrCode, Sparkles } from "lucide-react";
+import { ArrowLeft, Camera, Check, Gift, LogOut, QrCode, Sparkles } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
 import { api } from "../../lib/api";
 import { useAuth } from "../authentication/AuthContext";
+import { QrCameraScanner } from "./QrCameraScanner";
 
 function makeIdempotencyKey() {
   if (typeof crypto !== "undefined" && crypto.randomUUID) {
@@ -19,22 +20,25 @@ export function MerchantScannerPage() {
   const { user, logout } = useAuth();
 
   const [passCode, setPassCode] = useState("");
+  const [cameraOpen, setCameraOpen] = useState(false);
   const [passState, setPassState] = useState(null);
   const [amountDh, setAmountDh] = useState("");
+  const [pointsToUse, setPointsToUse] = useState("0");
   const [loading, setLoading] = useState(false);
   const [feedback, setFeedback] = useState("");
   const [error, setError] = useState("");
 
-  async function handleLookup(e) {
-    e.preventDefault();
+  async function lookupPassCode(code) {
     setError("");
     setFeedback("");
     setLoading(true);
 
     try {
       const res = await api.post("/merchant/scan/lookup", {
-        pass_code: passCode.trim(),
+        pass_code: code.trim().toUpperCase(),
       });
+      setAmountDh("");
+      setPointsToUse("0");
       setPassState(res.data);
     } catch (err) {
       setPassState(null);
@@ -44,12 +48,29 @@ export function MerchantScannerPage() {
     }
   }
 
+  async function handleLookup(e) {
+    e.preventDefault();
+    setCameraOpen(false);
+    await lookupPassCode(passCode);
+  }
+
+  function handleCameraScan(code) {
+    const scannedCode = code.trim().toUpperCase();
+    setPassCode(scannedCode);
+    setCameraOpen(false);
+    lookupPassCode(scannedCode);
+  }
+
   async function handleCredit(e) {
     if (e) e.preventDefault();
     if (!passState) return;
 
     setError("");
     setFeedback("");
+    if (passState.mode === "POINTS" && Number(pointsToUse || 0) > maxRedeemablePoints) {
+      setError(`Le maximum utilisable pour cet achat est de ${maxRedeemablePoints} points.`);
+      return;
+    }
     setLoading(true);
 
     try {
@@ -59,15 +80,20 @@ export function MerchantScannerPage() {
       };
       if (passState.mode === "POINTS") {
         payload.amount_dh = Number(amountDh);
+        payload.points_to_use = Number(pointsToUse || 0);
       }
 
       const res = await api.post("/merchant/scan/credit", payload);
       setPassState(res.data);
       setAmountDh("");
+      setPointsToUse("0");
+      const checkoutMessage = passState.mode === "POINTS"
+        ? `Achat validé. Réduction : ${Number(res.data.discount_dh || 0).toFixed(2)} DH ; ${res.data.points_earned || 0} point(s) crédité(s).`
+        : "Carte créditée avec succès.";
       setFeedback(
         res.data.referral_rewarded
-          ? "Carte créditée ! Bonus parrainage (A → B) débloqué automatiquement."
-          : "Carte créditée avec succès."
+          ? `${checkoutMessage} Bonus parrainage (A → B) débloqué automatiquement.`
+          : checkoutMessage
       );
     } catch (err) {
       const firstError = err.response?.data?.errors
@@ -79,7 +105,7 @@ export function MerchantScannerPage() {
     }
   }
 
-  async function handleRedeem(rewardId = null) {
+  async function handleRedeem() {
     if (!passState) return;
 
     setError("");
@@ -89,7 +115,6 @@ export function MerchantScannerPage() {
     try {
       const res = await api.post("/merchant/scan/redeem", {
         pass_code: passState.pass_code,
-        reward_id: rewardId,
         idempotency_key: makeIdempotencyKey(),
       });
       setPassState(res.data);
@@ -104,6 +129,16 @@ export function MerchantScannerPage() {
       setLoading(false);
     }
   }
+
+  const pointsPerDh = Math.max(1, Number(passState?.points_per_dh) || 10);
+  const purchaseAmount = Number(amountDh) || 0;
+  const maxRedeemablePoints = Math.min(
+    Number(passState?.points_balance) || 0,
+    Math.floor(purchaseAmount * pointsPerDh)
+  );
+  const pointsPreview = Math.min(Math.max(0, Number(pointsToUse) || 0), maxRedeemablePoints);
+  const discountPreviewDh = Number((pointsPreview / pointsPerDh).toFixed(2));
+  const netPurchasePreviewDh = Math.max(0, Number((purchaseAmount - discountPreviewDh).toFixed(2)));
 
   return (
     <main className="min-h-screen bg-[#F7F7FA] p-4 py-6">
@@ -148,6 +183,26 @@ export function MerchantScannerPage() {
           <p className="mt-1 text-xs text-[#171717]/60">
             Scannez ou saisissez le code figurant sur la carte Google Wallet du client.
           </p>
+
+          {cameraOpen ? (
+            <QrCameraScanner
+              onScan={handleCameraScan}
+              onClose={() => setCameraOpen(false)}
+            />
+          ) : (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                setError("");
+                setCameraOpen(true);
+              }}
+              className="mt-4 w-full"
+            >
+              <Camera className="h-4 w-4" />
+              Scanner avec la caméra
+            </Button>
+          )}
 
           <form onSubmit={handleLookup} className="mt-4 flex gap-2">
             <div className="flex-1">
@@ -249,6 +304,9 @@ export function MerchantScannerPage() {
                   <p className="mt-1 text-3xl font-bold text-[#5B3DF5]">
                     {passState.points_balance} pts
                   </p>
+                  <p className="mt-1 text-xs text-[#171717]/60">
+                    Valeur disponible : {(passState.points_balance / pointsPerDh).toFixed(2)} DH
+                  </p>
                 </div>
 
                 <form onSubmit={handleCredit} className="flex flex-col gap-3">
@@ -256,49 +314,34 @@ export function MerchantScannerPage() {
                     id="amount_dh"
                     type="number"
                     step="0.01"
-                    min="1"
-                    label="Montant en DH"
+                    min="0.01"
+                    label="Montant de l’achat avant réduction (DH)"
                     placeholder="Ex: 50"
                     value={amountDh}
                     onChange={(e) => setAmountDh(e.target.value)}
                     required
                   />
+                  <Input
+                    id="points_to_use"
+                    type="number"
+                    min="0"
+                    max={maxRedeemablePoints}
+                    step="1"
+                    label="Points à utiliser (facultatif)"
+                    value={pointsToUse}
+                    onChange={(e) => setPointsToUse(e.target.value)}
+                  />
+                  <p className="rounded-xl bg-[#F7F7FA] px-3 py-2 text-xs text-[#171717]/70">
+                    Réduction : {discountPreviewDh.toFixed(2)} DH · À payer : {netPurchasePreviewDh.toFixed(2)} DH
+                    <br />
+                    Le crédit des nouveaux points se calcule sur le montant restant après réduction.
+                  </p>
                   <Button type="submit" variant="primary" loading={loading} className="w-full">
-                    Créditer les points
+                    Valider l’achat
                   </Button>
                 </form>
 
-                {passState.available_rewards?.length > 0 && (
-                  <div>
-                    <p className="mb-2 text-xs font-bold text-[#171717]/70">
-                      Récompenses disponibles
-                    </p>
-                    <div className="flex flex-col gap-2">
-                      {passState.available_rewards.map((reward) => (
-                        <div
-                          key={reward.id}
-                          className="flex items-center justify-between rounded-xl border border-[#171717]/10 bg-[#FFFFFF] px-3.5 py-2.5"
-                        >
-                          <div>
-                            <p className="text-sm font-bold text-[#171717]">{reward.title}</p>
-                            <p className="text-xs text-[#171717]/60">
-                              {reward.points_required} pts
-                              {reward.discount_dh ? ` • -${reward.discount_dh} DH` : ""}
-                            </p>
-                          </div>
-                          <Button
-                            variant="accent"
-                            disabled={!reward.eligible}
-                            loading={loading}
-                            onClick={() => handleRedeem(reward.id)}
-                          >
-                            Échanger
-                          </Button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-                )}
+
               </div>
             )}
           </Card>

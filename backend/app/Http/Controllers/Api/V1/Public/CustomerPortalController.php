@@ -22,7 +22,6 @@ class CustomerPortalController extends Controller
         $pass = LoyaltyPass::with([
             'customer',
             'merchant.stands',
-            'merchant.rewards' => fn ($q) => $q->where('is_active', true)->orderBy('points_required'),
             'loyaltyProgram',
         ])
             ->where('pass_token', $passToken)
@@ -69,17 +68,12 @@ class CustomerPortalController extends Controller
                 'mode' => $program->mode,
                 'points_dh_unit' => $program->points_dh_unit,
                 'points_per_unit' => $program->points_per_unit,
+                'points_per_dh' => $program->points_per_dh ?? 10,
                 'tampons_target' => $program->tampons_target,
                 'tampon_reward_label' => $program->tampon_reward_label,
                 'referral_sponsor_reward' => $program->referral_sponsor_reward,
                 'referral_welcome_reward' => $program->referral_welcome_reward,
             ],
-            'rewards' => $merchant->rewards->map(fn ($r) => [
-                'id' => $r->id,
-                'title' => $r->title,
-                'points_required' => $r->points_required,
-                'discount_dh' => $r->discount_dh,
-            ]),
         ]);
     }
 

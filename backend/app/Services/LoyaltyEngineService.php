@@ -5,7 +5,6 @@ namespace App\Services;
 use App\Contracts\WalletProviderInterface;
 use App\Models\LoyaltyPass;
 use App\Models\LoyaltyProgram;
-use App\Models\Reward;
 use App\Models\RewardRedemption;
 use App\Models\Transaction;
 use App\Models\User;
@@ -29,7 +28,6 @@ class LoyaltyEngineService
         $pass = LoyaltyPass::with([
             'customer',
             'loyaltyProgram',
-            'merchant.rewards' => fn ($q) => $q->where('is_active', true)->orderBy('points_required'),
         ])
             ->where('merchant_id', $actor->merchant_id)
             ->where('pass_code', $passCode)
@@ -47,27 +45,33 @@ class LoyaltyEngineService
         string $passCode,
         User $actor,
         ?float $amountDh = null,
-        ?string $idempotencyKey = null
+        ?string $idempotencyKey = null,
+        int $pointsToUse = 0
     ): array {
-        return DB::transaction(function () use ($passCode, $actor, $amountDh, $idempotencyKey) {
+        return DB::transaction(function () use ($passCode, $actor, $amountDh, $idempotencyKey, $pointsToUse) {
             if ($idempotencyKey) {
                 $existingTx = Transaction::where('merchant_id', $actor->merchant_id)
                     ->where('idempotency_key', $idempotencyKey)
                     ->first();
 
                 if ($existingTx) {
-                    $existingPass = LoyaltyPass::with(['customer', 'loyaltyProgram', 'merchant.rewards'])
+                    $existingPass = LoyaltyPass::with(['customer', 'loyaltyProgram'])
                         ->findOrFail($existingTx->loyalty_pass_id);
+                    $metadata = $existingTx->metadata ?? [];
 
                     return array_merge($this->formatPassState($existingPass), [
                         'idempotent_replay' => true,
                         'transaction_id' => $existingTx->id,
+                        'points_earned' => (int) ($metadata['points_earned'] ?? $existingTx->points_delta),
+                        'points_spent' => (int) ($metadata['points_spent'] ?? 0),
+                        'discount_dh' => (float) ($metadata['discount_dh'] ?? 0),
+                        'net_amount_dh' => (float) ($metadata['net_amount_dh'] ?? $existingTx->amount_dh ?? 0),
                     ]);
                 }
             }
 
             /** @var LoyaltyPass $pass */
-            $pass = LoyaltyPass::with(['customer', 'loyaltyProgram', 'merchant.rewards'])
+            $pass = LoyaltyPass::with(['customer', 'loyaltyProgram'])
                 ->where('merchant_id', $actor->merchant_id)
                 ->where('pass_code', $passCode)
                 ->lockForUpdate()
@@ -80,18 +84,72 @@ class LoyaltyEngineService
             }
 
             $program = $pass->loyaltyProgram;
+            $pointsToUse = max(0, $pointsToUse);
+            $discountDh = 0.0;
+            $pointsEarned = 0;
+            $netAmountDh = $amountDh;
+            $redemption = null;
 
             if ($program->mode === LoyaltyProgram::MODE_POINTS) {
                 if ($amountDh === null || $amountDh <= 0) {
                     throw ValidationException::withMessages([
-                        'amount_dh' => ['Le montant en DH est requis pour créditer des points.'],
+                        'amount_dh' => ['Le montant de l’achat en DH est requis.'],
                     ]);
                 }
 
-                $pointsEarned = $program->calculatePoints($amountDh);
-                if ($pointsEarned <= 0) {
+                if ($pointsToUse > 0 && $pointsToUse > $pass->points_balance) {
+                    throw ValidationException::withMessages([
+                        'points_to_use' => ["Solde insuffisant ({$pass->points_balance} points disponibles)."],
+                    ]);
+                }
+
+                $pointsPerDh = max(1, (int) ($program->points_per_dh ?? 10));
+                $discountDh = round($pointsToUse / $pointsPerDh, 2);
+                if ($discountDh > $amountDh) {
+                    throw ValidationException::withMessages([
+                        'points_to_use' => ['La réduction ne peut pas dépasser le montant de l’achat.'],
+                    ]);
+                }
+
+                $netAmountDh = round($amountDh - $discountDh, 2);
+                $pointsEarned = $program->calculatePoints($netAmountDh);
+                if ($pointsEarned <= 0 && $pointsToUse <= 0) {
                     throw ValidationException::withMessages([
                         'amount_dh' => ["Montant insuffisant pour gagner des points (minimum {$program->points_dh_unit} DH)."],
+                    ]);
+                }
+
+                if ($pointsToUse > 0) {
+                    $pass->points_balance -= $pointsToUse;
+                    $pass->save();
+
+                    $redemptionTx = Transaction::create([
+                        'merchant_id' => $pass->merchant_id,
+                        'loyalty_pass_id' => $pass->id,
+                        'performed_by_user_id' => $actor->id,
+                        'type' => Transaction::TYPE_REDEEM_POINTS,
+                        'amount_dh' => null,
+                        'points_delta' => -$pointsToUse,
+                        'stamps_delta' => 0,
+                        'points_balance_after' => $pass->points_balance,
+                        'stamps_count_after' => $pass->stamps_count,
+                        'idempotency_key' => $idempotencyKey ? substr($idempotencyKey, 0, 89) . ':r' . substr(sha1($idempotencyKey), 0, 8) : null,
+                        'metadata' => [
+                            'purchase_amount_dh' => $amountDh,
+                            'discount_dh' => $discountDh,
+                            'points_spent' => $pointsToUse,
+                        ],
+                    ]);
+
+                    $redemption = RewardRedemption::create([
+                        'merchant_id' => $pass->merchant_id,
+                        'loyalty_pass_id' => $pass->id,
+                        'reward_id' => null,
+                        'transaction_id' => $redemptionTx->id,
+                        'redeemed_by_user_id' => $actor->id,
+                        'mode' => LoyaltyProgram::MODE_POINTS,
+                        'points_spent' => $pointsToUse,
+                        'discount_dh' => $discountDh,
                     ]);
                 }
 
@@ -104,14 +162,27 @@ class LoyaltyEngineService
                     'loyalty_pass_id' => $pass->id,
                     'performed_by_user_id' => $actor->id,
                     'type' => Transaction::TYPE_EARN_POINTS,
-                    'amount_dh' => $amountDh,
+                    'amount_dh' => $netAmountDh,
                     'points_delta' => $pointsEarned,
                     'stamps_delta' => 0,
                     'points_balance_after' => $pass->points_balance,
                     'stamps_count_after' => $pass->stamps_count,
                     'idempotency_key' => $idempotencyKey,
+                    'metadata' => [
+                        'gross_amount_dh' => $amountDh,
+                        'net_amount_dh' => $netAmountDh,
+                        'discount_dh' => $discountDh,
+                        'points_spent' => $pointsToUse,
+                        'points_earned' => $pointsEarned,
+                    ],
                 ]);
             } else {
+                if ($pointsToUse > 0) {
+                    throw ValidationException::withMessages([
+                        'points_to_use' => ['L’utilisation des points est disponible uniquement avec le programme POINTS.'],
+                    ]);
+                }
+
                 $target = $program->tampons_target ?? 8;
                 if ($pass->stamps_count >= $target) {
                     throw ValidationException::withMessages([
@@ -145,29 +216,33 @@ class LoyaltyEngineService
             return array_merge($this->formatPassState($pass), [
                 'transaction_id' => $tx->id,
                 'referral_rewarded' => $referral !== null,
+                'points_earned' => $pointsEarned,
+                'points_spent' => $pointsToUse,
+                'discount_dh' => $discountDh,
+                'net_amount_dh' => $netAmountDh,
+                'redemption_id' => $redemption?->id,
             ]);
         });
     }
 
     /**
-     * Redeem a POINTS reward or confirm TAMPONS "Redeem Free Reward" (resetting stamps to 0).
+     * Confirm a TAMPONS reward (resetting stamps to 0). POINTS discounts are applied with a purchase.
      *
      * @return array<string, mixed>
      */
     public function redeemReward(
         string $passCode,
         User $actor,
-        ?int $rewardId = null,
         ?string $idempotencyKey = null
     ): array {
-        return DB::transaction(function () use ($passCode, $actor, $rewardId, $idempotencyKey) {
+        return DB::transaction(function () use ($passCode, $actor, $idempotencyKey) {
             if ($idempotencyKey) {
                 $existingTx = Transaction::where('merchant_id', $actor->merchant_id)
                     ->where('idempotency_key', $idempotencyKey)
                     ->first();
 
                 if ($existingTx) {
-                    $existingPass = LoyaltyPass::with(['customer', 'loyaltyProgram', 'merchant.rewards'])
+                    $existingPass = LoyaltyPass::with(['customer', 'loyaltyProgram'])
                         ->findOrFail($existingTx->loyalty_pass_id);
 
                     return array_merge($this->formatPassState($existingPass), [
@@ -178,7 +253,7 @@ class LoyaltyEngineService
             }
 
             /** @var LoyaltyPass $pass */
-            $pass = LoyaltyPass::with(['customer', 'loyaltyProgram', 'merchant.rewards'])
+            $pass = LoyaltyPass::with(['customer', 'loyaltyProgram'])
                 ->where('merchant_id', $actor->merchant_id)
                 ->where('pass_code', $passCode)
                 ->lockForUpdate()
@@ -186,87 +261,47 @@ class LoyaltyEngineService
 
             $program = $pass->loyaltyProgram;
 
-            if ($program->mode === LoyaltyProgram::MODE_TAMPONS) {
-                if (!$pass->canRedeemTamponFree()) {
-                    throw ValidationException::withMessages([
-                        'pass_code' => ['Le nombre de tampons requis n’est pas encore atteint.'],
-                    ]);
-                }
-
-                $previousStamps = $pass->stamps_count;
-                $pass->stamps_count = 0;
-                $pass->completed_cycles_count += 1;
-                $pass->last_visit_at = now();
-                $pass->save();
-
-                $tx = Transaction::create([
-                    'merchant_id' => $pass->merchant_id,
-                    'loyalty_pass_id' => $pass->id,
-                    'performed_by_user_id' => $actor->id,
-                    'type' => Transaction::TYPE_REDEEM_TAMPON_FREE,
-                    'points_delta' => 0,
-                    'stamps_delta' => -$previousStamps,
-                    'points_balance_after' => $pass->points_balance,
-                    'stamps_count_after' => 0,
-                    'idempotency_key' => $idempotencyKey,
-                ]);
-
-                $redemption = RewardRedemption::create([
-                    'merchant_id' => $pass->merchant_id,
-                    'loyalty_pass_id' => $pass->id,
-                    'reward_id' => null,
-                    'transaction_id' => $tx->id,
-                    'redeemed_by_user_id' => $actor->id,
-                    'mode' => LoyaltyProgram::MODE_TAMPONS,
-                    'points_spent' => 0,
-                    'discount_dh' => null,
-                    'cycle_number' => $pass->completed_cycles_count,
-                ]);
-            } else {
-                if (!$rewardId) {
-                    throw ValidationException::withMessages([
-                        'reward_id' => ['Veuillez sélectionner une récompense à échanger.'],
-                    ]);
-                }
-
-                $reward = Reward::where('merchant_id', $actor->merchant_id)
-                    ->where('is_active', true)
-                    ->findOrFail($rewardId);
-
-                if ($pass->points_balance < $reward->points_required) {
-                    throw ValidationException::withMessages([
-                        'reward_id' => ["Solde insuffisant ({$pass->points_balance} pts sur {$reward->points_required} pts requis)."],
-                    ]);
-                }
-
-                $pass->points_balance -= $reward->points_required;
-                $pass->last_visit_at = now();
-                $pass->save();
-
-                $tx = Transaction::create([
-                    'merchant_id' => $pass->merchant_id,
-                    'loyalty_pass_id' => $pass->id,
-                    'performed_by_user_id' => $actor->id,
-                    'type' => Transaction::TYPE_REDEEM_POINTS,
-                    'points_delta' => -$reward->points_required,
-                    'stamps_delta' => 0,
-                    'points_balance_after' => $pass->points_balance,
-                    'stamps_count_after' => $pass->stamps_count,
-                    'idempotency_key' => $idempotencyKey,
-                    'metadata' => ['reward_id' => $reward->id, 'discount_dh' => $reward->discount_dh],
-                ]);
-
-                $redemption = RewardRedemption::create([
-                    'merchant_id' => $pass->merchant_id,
-                    'loyalty_pass_id' => $pass->id,
-                    'reward_id' => $reward->id,
-                    'transaction_id' => $tx->id,
-                    'redeemed_by_user_id' => $actor->id,
-                    'mode' => LoyaltyProgram::MODE_POINTS,
-                    'points_spent' => $reward->points_required,
-                    'discount_dh' => $reward->discount_dh,
+            if ($program->mode !== LoyaltyProgram::MODE_TAMPONS) {
+                throw ValidationException::withMessages([
+                    'points_to_use' => ['Les points se convertissent en réduction au moment de l’achat.'],
                 ]);
             }
+
+            if (!$pass->canRedeemTamponFree()) {
+                throw ValidationException::withMessages([
+                    'pass_code' => ['Le nombre de tampons requis n’est pas encore atteint.'],
+                ]);
+            }
+
+            $previousStamps = $pass->stamps_count;
+            $pass->stamps_count = 0;
+            $pass->completed_cycles_count += 1;
+            $pass->last_visit_at = now();
+            $pass->save();
+
+            $tx = Transaction::create([
+                'merchant_id' => $pass->merchant_id,
+                'loyalty_pass_id' => $pass->id,
+                'performed_by_user_id' => $actor->id,
+                'type' => Transaction::TYPE_REDEEM_TAMPON_FREE,
+                'points_delta' => 0,
+                'stamps_delta' => -$previousStamps,
+                'points_balance_after' => $pass->points_balance,
+                'stamps_count_after' => 0,
+                'idempotency_key' => $idempotencyKey,
+            ]);
+
+            $redemption = RewardRedemption::create([
+                'merchant_id' => $pass->merchant_id,
+                'loyalty_pass_id' => $pass->id,
+                'reward_id' => null,
+                'transaction_id' => $tx->id,
+                'redeemed_by_user_id' => $actor->id,
+                'mode' => LoyaltyProgram::MODE_TAMPONS,
+                'points_spent' => 0,
+                'discount_dh' => null,
+                'cycle_number' => $pass->completed_cycles_count,
+            ]);
 
             $this->walletProvider->createOrUpdatePass($pass);
 
@@ -293,17 +328,9 @@ class LoyaltyEngineService
             'stamps_count' => $pass->stamps_count,
             'tampons_target' => $program->tampons_target,
             'tampon_reward_label' => $program->tampon_reward_label,
+            'points_per_dh' => $program->points_per_dh ?? 10,
             'completed_cycles_count' => $pass->completed_cycles_count,
             'can_redeem_free_reward' => $pass->canRedeemTamponFree(),
-            'available_rewards' => $program->mode === LoyaltyProgram::MODE_POINTS
-                ? $pass->merchant->rewards->map(fn ($r) => [
-                    'id' => $r->id,
-                    'title' => $r->title,
-                    'points_required' => $r->points_required,
-                    'discount_dh' => $r->discount_dh,
-                    'eligible' => $pass->points_balance >= $r->points_required,
-                ])->values()
-                : [],
         ];
     }
 }

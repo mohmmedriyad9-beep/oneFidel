@@ -19,6 +19,7 @@ class LoyaltyProgram extends Model
         'mode',
         'points_dh_unit',
         'points_per_unit',
+        'points_per_dh',
         'tampons_target',
         'tampon_reward_label',
         'referral_sponsor_reward',
@@ -31,6 +32,7 @@ class LoyaltyProgram extends Model
         return [
             'points_dh_unit' => 'integer',
             'points_per_unit' => 'integer',
+            'points_per_dh' => 'integer',
             'tampons_target' => 'integer',
             'referral_sponsor_reward' => 'integer',
             'referral_welcome_reward' => 'integer',

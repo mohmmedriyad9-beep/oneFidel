@@ -18,7 +18,6 @@ class ScanRedeemRequest extends FormRequest
     {
         return [
             'pass_code' => ['required', 'string', 'max:40'],
-            'reward_id' => ['nullable', 'integer', 'exists:rewards,id'],
             'idempotency_key' => ['nullable', 'string', 'max:100'],
         ];
     }

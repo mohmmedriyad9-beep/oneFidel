@@ -33,7 +33,8 @@ class ScannerController extends Controller
             passCode: $validated['pass_code'],
             actor: $request->user(),
             amountDh: isset($validated['amount_dh']) ? (float) $validated['amount_dh'] : null,
-            idempotencyKey: $validated['idempotency_key'] ?? null
+            idempotencyKey: $validated['idempotency_key'] ?? null,
+            pointsToUse: (int) ($validated['points_to_use'] ?? 0)
         );
 
         return response()->json($result);
@@ -46,7 +47,6 @@ class ScannerController extends Controller
         $result = $this->loyaltyEngine->redeemReward(
             passCode: $validated['pass_code'],
             actor: $request->user(),
-            rewardId: isset($validated['reward_id']) ? (int) $validated['reward_id'] : null,
             idempotencyKey: $validated['idempotency_key'] ?? null
         );
 

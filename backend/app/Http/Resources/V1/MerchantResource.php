@@ -53,6 +53,7 @@ class MerchantResource extends JsonResource
                     'mode' => $this->loyaltyProgram->mode,
                     'points_dh_unit' => $this->loyaltyProgram->points_dh_unit,
                     'points_per_unit' => $this->loyaltyProgram->points_per_unit,
+                    'points_per_dh' => $this->loyaltyProgram->points_per_dh ?? 10,
                     'tampons_target' => $this->loyaltyProgram->tampons_target,
                     'tampon_reward_label' => $this->loyaltyProgram->tampon_reward_label,
                     'referral_sponsor_reward' => $this->loyaltyProgram->referral_sponsor_reward,

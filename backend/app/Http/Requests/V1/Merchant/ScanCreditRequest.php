@@ -19,6 +19,7 @@ class ScanCreditRequest extends FormRequest
         return [
             'pass_code' => ['required', 'string', 'max:40'],
             'amount_dh' => ['nullable', 'numeric', 'min:0.01', 'max:1000000'],
+            'points_to_use' => ['sometimes', 'integer', 'min:0', 'max:1000000'],
             'idempotency_key' => ['nullable', 'string', 'max:100'],
         ];
     }
