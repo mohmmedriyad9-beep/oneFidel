@@ -4,6 +4,7 @@ namespace App\Http\Resources\V1;
 
 use Illuminate\Http\Request;
 use Illuminate\Http\Resources\Json\JsonResource;
+use Illuminate\Support\Carbon;
 
 class MerchantResource extends JsonResource
 {
@@ -27,6 +28,31 @@ class MerchantResource extends JsonResource
             'google_review_url' => $this->google_review_url,
             'status' => $this->status,
             'created_at' => $this->created_at?->toISOString(),
+            'staff_count' => $this->when(isset($this->staff_count), (int) $this->staff_count),
+            'customers_count' => $this->when(isset($this->customers_count), (int) $this->customers_count),
+            'active_customers_count' => $this->when(isset($this->active_customers_count), (int) $this->active_customers_count),
+            'transactions_count' => $this->when(isset($this->transactions_count), (int) $this->transactions_count),
+            'stands_count' => $this->when(isset($this->stands_count), (int) $this->stands_count),
+            'last_activity_at' => $this->when(
+                isset($this->transactions_max_created_at),
+                $this->transactions_max_created_at
+                    ? Carbon::parse($this->transactions_max_created_at)->toISOString()
+                    : null
+            ),
+            'staff' => $this->whenLoaded('staff', function () {
+                return $this->staff->map(fn ($staff) => [
+                    'id' => $staff->id,
+                    'name' => $staff->name,
+                    'is_active' => (bool) $staff->is_active,
+                    'onboarding_pending' => $staff->onboarding_token !== null,
+                    'work_start_time' => $staff->work_start_time
+                        ? substr((string) $staff->work_start_time, 0, 5)
+                        : null,
+                    'work_end_time' => $staff->work_end_time
+                        ? substr((string) $staff->work_end_time, 0, 5)
+                        : null,
+                ]);
+            }),
             'owner' => $this->whenLoaded('owner', function () use ($frontendUrl) {
                 if (!$this->owner) {
                     return null;

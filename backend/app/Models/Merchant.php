@@ -59,6 +59,18 @@ class Merchant extends Model
         return $this->hasOne(User::class)->where('role', User::ROLE_MERCHANT_OWNER);
     }
 
+    public function staff(): HasMany
+    {
+        return $this->hasMany(User::class)
+            ->where('role', User::ROLE_MERCHANT_STAFF)
+            ->orderByDesc('id');
+    }
+
+    public function transactions(): HasMany
+    {
+        return $this->hasMany(Transaction::class);
+    }
+
     public function loyaltyProgram(): HasOne
     {
         return $this->hasOne(LoyaltyProgram::class);

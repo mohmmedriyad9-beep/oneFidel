@@ -20,7 +20,16 @@ class MerchantController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Merchant::with(['loyaltyProgram', 'stands', 'owner'])->orderByDesc('id');
+        $query = Merchant::with(['loyaltyProgram', 'stands', 'owner'])
+            ->withCount([
+                'users as staff_count' => fn ($query) => $query->where('role', \App\Models\User::ROLE_MERCHANT_STAFF),
+                'loyaltyPasses as customers_count',
+                'loyaltyPasses as active_customers_count' => fn ($query) => $query->where('status', \App\Models\LoyaltyPass::STATUS_ACTIVE),
+                'transactions',
+                'stands',
+            ])
+            ->withMax('transactions', 'created_at')
+            ->orderByDesc('id');
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status')->toString());
@@ -46,7 +55,17 @@ class MerchantController extends Controller
 
     public function show(Merchant $merchant): MerchantResource
     {
-        return new MerchantResource($merchant->load(['loyaltyProgram', 'stands', 'owner']));
+        $merchant->load(['loyaltyProgram', 'stands', 'owner', 'staff'])
+            ->loadCount([
+                'users as staff_count' => fn ($query) => $query->where('role', \App\Models\User::ROLE_MERCHANT_STAFF),
+                'loyaltyPasses as customers_count',
+                'loyaltyPasses as active_customers_count' => fn ($query) => $query->where('status', \App\Models\LoyaltyPass::STATUS_ACTIVE),
+                'transactions',
+                'stands',
+            ])
+            ->loadMax('transactions', 'created_at');
+
+        return new MerchantResource($merchant);
     }
 
     public function update(UpdateMerchantRequest $request, Merchant $merchant): MerchantResource
