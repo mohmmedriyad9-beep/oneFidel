@@ -160,6 +160,9 @@ class RbacSecurityTest extends TestCase
         ))->assertCreated();
         $firstMerchantId = $firstResponse->json('data.id');
 
+        $this->assertSame(Merchant::STATUS_PENDING_ACTIVATION, $firstResponse->json('data.status'));
+        $this->assertTrue($firstResponse->json('data.owner.onboarding_pending'));
+
         $this->assertDatabaseHas('stands', [
             'id' => $availableStand->id,
             'status' => Stand::STATUS_ASSIGNED,
