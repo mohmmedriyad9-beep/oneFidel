@@ -9,6 +9,7 @@ use App\Models\User;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
 class MerchantManagementService
@@ -28,6 +29,8 @@ class MerchantManagementService
         return DB::transaction(function () use ($data, $actor, $ipAddress, $logo) {
             $logoPath = $logo ? $logo->store('logos', 'public') : null;
 
+            $hasDirectCredentials = !empty($data['owner_email']) && !empty($data['owner_password']);
+
             $merchant = Merchant::create([
                 'name' => $data['name'],
                 'slug' => $this->generateUniqueSlug($data['name']),
@@ -38,11 +41,10 @@ class MerchantManagementService
                 'city' => $data['city'] ?? null,
                 'logo_path' => $logoPath,
                 'google_review_url' => $data['google_review_url'] ?? null,
-                'status' => Merchant::STATUS_ACTIVE,
+                'status' => $hasDirectCredentials ? Merchant::STATUS_ACTIVE : Merchant::STATUS_PENDING_ACTIVATION,
                 'onboarded_by_user_id' => $actor->id,
             ]);
 
-            $hasDirectCredentials = !empty($data['owner_email']) && !empty($data['owner_password']);
 
             User::create([
                 'name' => $data['owner_name'],
@@ -106,76 +108,96 @@ class MerchantManagementService
      *
      * @param  array<string, mixed>  $data
      */
-    public function updateMerchant(Merchant $merchant, array $data, User $actor, ?string $ipAddress = null): Merchant
+    public function updateMerchant(Merchant $merchant, array $data, User $actor, ?string $ipAddress = null, ?UploadedFile $logo = null): Merchant
     {
-        return DB::transaction(function () use ($merchant, $data, $actor, $ipAddress) {
-            $oldValues = $merchant->only(['name', 'category', 'status', 'city']);
-            $wasActive = $merchant->isActive();
+        $oldLogoPath = $merchant->logo_path;
+        $newLogoPath = $logo?->store('logos', 'public');
 
-            $merchantFields = array_intersect_key($data, array_flip([
-                'name', 'category', 'phone', 'email', 'address', 'city',
-                'google_review_url', 'latitude', 'longitude', 'geofence_message', 'status',
-            ]));
+        try {
+            $updated = DB::transaction(function () use ($merchant, $data, $actor, $ipAddress, $newLogoPath) {
+                $oldValues = $merchant->only(['name', 'category', 'status', 'city']);
+                $wasActive = $merchant->isActive();
 
-            if (!empty($merchantFields)) {
-                $merchant->update($merchantFields);
-            }
+                $merchantFields = array_intersect_key($data, array_flip([
+                    'name', 'category', 'phone', 'email', 'address', 'city',
+                    'google_review_url', 'latitude', 'longitude', 'geofence_message', 'status',
+                ]));
 
-            if ($wasActive && !$merchant->isActive()) {
-                $this->releaseMerchantStands(
-                    merchant: $merchant,
+                if ($newLogoPath) {
+                    $merchantFields['logo_path'] = $newLogoPath;
+                }
+
+                if (!empty($merchantFields)) {
+                    $merchant->update($merchantFields);
+                }
+
+                if ($wasActive && !$merchant->isActive()) {
+                    $this->releaseMerchantStands(
+                        merchant: $merchant,
+                        actor: $actor,
+                        reason: 'Libération automatique suite à la désactivation du commerçant',
+                        ipAddress: $ipAddress
+                    );
+                    $merchant->users()->update(['is_active' => false]);
+                } elseif (!$wasActive && $merchant->isActive()) {
+                    $merchant->users()->where('role', User::ROLE_MERCHANT_OWNER)->update(['is_active' => true]);
+                }
+
+                $owner = $merchant->owner;
+                if ($owner) {
+                    $ownerUpdates = [];
+                    if (array_key_exists('owner_name', $data)) {
+                        $ownerUpdates['name'] = $data['owner_name'];
+                    }
+                    if (array_key_exists('owner_phone', $data)) {
+                        $ownerUpdates['phone'] = $data['owner_phone'];
+                    }
+                    if (!empty($data['owner_password'])) {
+                        $ownerUpdates['password'] = Hash::make($data['owner_password']);
+                    }
+                    if (!empty($ownerUpdates)) {
+                        $owner->update($ownerUpdates);
+                    }
+                }
+
+                $program = $merchant->loyaltyProgram;
+                if ($program) {
+                    $programFields = array_intersect_key($data, array_flip([
+                        'mode', 'points_dh_unit', 'points_per_unit',
+                        'tampons_target', 'tampon_reward_label',
+                        'referral_sponsor_reward', 'referral_welcome_reward',
+                    ]));
+                    if (!empty($programFields)) {
+                        $program->update($programFields);
+                    }
+                }
+
+                $this->auditService->log(
                     actor: $actor,
-                    reason: 'Libération automatique suite à la désactivation du commerçant',
+                    action: 'merchant.updated',
+                    entity: $merchant,
+                    oldValues: $oldValues,
+                    newValues: $merchant->only(['name', 'category', 'status', 'city']),
+                    merchantId: $merchant->id,
                     ipAddress: $ipAddress
                 );
-                $merchant->users()->update(['is_active' => false]);
-            } elseif (!$wasActive && $merchant->isActive()) {
-                $merchant->users()->where('role', User::ROLE_MERCHANT_OWNER)->update(['is_active' => true]);
+
+                return $merchant->fresh(['loyaltyProgram', 'stands', 'owner']);
+            });
+        } catch (\Throwable $exception) {
+            if ($newLogoPath) {
+                Storage::disk('public')->delete($newLogoPath);
             }
 
-            $owner = $merchant->owner;
-            if ($owner) {
-                $ownerUpdates = [];
-                if (array_key_exists('owner_name', $data)) {
-                    $ownerUpdates['name'] = $data['owner_name'];
-                }
-                if (array_key_exists('owner_phone', $data)) {
-                    $ownerUpdates['phone'] = $data['owner_phone'];
-                }
-                if (!empty($data['owner_password'])) {
-                    $ownerUpdates['password'] = Hash::make($data['owner_password']);
-                }
-                if (!empty($ownerUpdates)) {
-                    $owner->update($ownerUpdates);
-                }
-            }
+            throw $exception;
+        }
 
-            $program = $merchant->loyaltyProgram;
-            if ($program) {
-                $programFields = array_intersect_key($data, array_flip([
-                    'mode', 'points_dh_unit', 'points_per_unit',
-                    'tampons_target', 'tampon_reward_label',
-                    'referral_sponsor_reward', 'referral_welcome_reward',
-                ]));
-                if (!empty($programFields)) {
-                    $program->update($programFields);
-                }
-            }
+        if ($newLogoPath && $oldLogoPath && !Merchant::where('logo_path', $oldLogoPath)->exists()) {
+            Storage::disk('public')->delete($oldLogoPath);
+        }
 
-            $this->auditService->log(
-                actor: $actor,
-                action: 'merchant.updated',
-                entity: $merchant,
-                oldValues: $oldValues,
-                newValues: $merchant->only(['name', 'category', 'status', 'city']),
-                merchantId: $merchant->id,
-                ipAddress: $ipAddress
-            );
-
-            return $merchant->fresh(['loyaltyProgram', 'stands', 'owner']);
-        });
+        return $updated;
     }
-
     /**
      * Soft-delete a merchant safely: release all stands and deactivate its users.
      */

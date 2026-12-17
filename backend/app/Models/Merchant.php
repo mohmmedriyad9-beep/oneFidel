@@ -16,125 +16,43 @@ class Merchant extends Model
     public const STATUS_ACTIVE = 'active';
     public const STATUS_INACTIVE = 'inactive';
     public const STATUS_SUSPENDED = 'suspended';
+    public const STATUS_PENDING_ACTIVATION = 'pending_activation';
 
     protected $fillable = [
-        'name',
-        'slug',
-        'category',
-        'phone',
-        'email',
-        'address',
-        'city',
-        'logo_path',
-        'google_review_url',
-        'latitude',
-        'longitude',
-        'geofence_message',
-        'work_start_time',
-        'work_end_time',
-        'status',
-        'onboarded_by_user_id',
+        'name', 'slug', 'category', 'phone', 'email', 'address', 'city', 'logo_path',
+        'google_review_url', 'latitude', 'longitude', 'geofence_message', 'work_start_time',
+        'work_end_time', 'status', 'onboarded_by_user_id',
     ];
 
-    protected function casts(): array
-    {
-        return [
-            'latitude' => 'decimal:7',
-            'longitude' => 'decimal:7',
-        ];
-    }
-
-    public function onboardedBy(): BelongsTo
-    {
-        return $this->belongsTo(User::class, 'onboarded_by_user_id');
-    }
-
-    public function users(): HasMany
-    {
-        return $this->hasMany(User::class);
-    }
-
-    public function owner(): HasOne
-    {
-        return $this->hasOne(User::class)->where('role', User::ROLE_MERCHANT_OWNER);
-    }
-
-    public function staff(): HasMany
-    {
-        return $this->hasMany(User::class)
-            ->where('role', User::ROLE_MERCHANT_STAFF)
-            ->orderByDesc('id');
-    }
-
-    public function transactions(): HasMany
-    {
-        return $this->hasMany(Transaction::class);
-    }
-
-    public function loyaltyProgram(): HasOne
-    {
-        return $this->hasOne(LoyaltyProgram::class);
-    }
-
-    public function stands(): HasMany
-    {
-        return $this->hasMany(Stand::class, 'assigned_merchant_id');
-    }
-
-    public function standAssignments(): HasMany
-    {
-        return $this->hasMany(StandAssignment::class);
-    }
-
-    public function loyaltyPasses(): HasMany
-    {
-        return $this->hasMany(LoyaltyPass::class);
-    }
-
-    public function rewards(): HasMany
-    {
-        return $this->hasMany(Reward::class);
-    }
-
-    public function notificationLogs(): HasMany
-    {
-        return $this->hasMany(NotificationLog::class);
-    }
-
-    public function isActive(): bool
-    {
-        return $this->status === self::STATUS_ACTIVE;
-    }
+    protected function casts(): array { return ['latitude' => 'decimal:7', 'longitude' => 'decimal:7']; }
+    public function onboardedBy(): BelongsTo { return $this->belongsTo(User::class, 'onboarded_by_user_id'); }
+    public function users(): HasMany { return $this->hasMany(User::class); }
+    public function owner(): HasOne { return $this->hasOne(User::class)->where('role', User::ROLE_MERCHANT_OWNER); }
+    public function staff(): HasMany { return $this->hasMany(User::class)->where('role', User::ROLE_MERCHANT_STAFF)->orderByDesc('id'); }
+    public function transactions(): HasMany { return $this->hasMany(Transaction::class); }
+    public function loyaltyProgram(): HasOne { return $this->hasOne(LoyaltyProgram::class); }
+    public function stands(): HasMany { return $this->hasMany(Stand::class, 'assigned_merchant_id'); }
+    public function standAssignments(): HasMany { return $this->hasMany(StandAssignment::class); }
+    public function loyaltyPasses(): HasMany { return $this->hasMany(LoyaltyPass::class); }
+    public function rewards(): HasMany { return $this->hasMany(Reward::class); }
+    public function notificationLogs(): HasMany { return $this->hasMany(NotificationLog::class); }
+    public function isActive(): bool { return $this->status === self::STATUS_ACTIVE; }
 
     public function isWithinWorkingHours(): bool
     {
-        if (!$this->work_start_time || !$this->work_end_time) {
-            return true;
-        }
-
+        if (!$this->work_start_time || !$this->work_end_time) return true;
         $now = now()->format('H:i:s');
         $start = substr((string) $this->work_start_time, 0, 8);
         $end = substr((string) $this->work_end_time, 0, 8);
-
-        if ($start <= $end) {
-            return $now >= $start && $now <= $end;
-        }
-
-        // Overnight shift (e.g., 08:00 -> 02:00)
+        if ($start <= $end) return $now >= $start && $now <= $end;
         return $now >= $start || $now <= $end;
     }
 
     public static function normalizeUrl(?string $url): ?string
     {
-        if ($url === null) {
-            return null;
-        }
-
+        if ($url === null) return null;
         $trimmed = trim($url);
-        if ($trimmed === '') {
-            return null;
-        }
-
+        if ($trimmed === '') return null;
         return preg_match('#^https?://#i', $trimmed) ? $trimmed : "https://{$trimmed}";
     }
 }
