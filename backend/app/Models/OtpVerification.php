@@ -13,6 +13,7 @@ class OtpVerification extends Model
     protected $fillable = [
         'identifier',
         'merchant_id',
+        'user_id',
         'code_hash',
         'attempts',
         'expires_at',
@@ -31,6 +32,11 @@ class OtpVerification extends Model
             'expires_at' => 'datetime',
             'verified_at' => 'datetime',
         ];
+    }
+
+    public function user(): BelongsTo
+    {
+        return $this->belongsTo(User::class);
     }
 
     public function merchant(): BelongsTo

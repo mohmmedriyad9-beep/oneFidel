@@ -11,6 +11,8 @@ export function getDefaultRouteForRole(role) {
       return "/merchant";
     case "MERCHANT_STAFF":
       return "/scanner";
+    case "COMMERCIAL":
+      return "/commercial";
     default:
       return "/login";
   }

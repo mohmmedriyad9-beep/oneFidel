@@ -28,7 +28,11 @@ export function MerchantSettingsPage() {
   const [profile, setProfile] = useState(EMPTY_PROFILE);
   const [phone, setPhone] = useState("");
   const [ownerEmail, setOwnerEmail] = useState("");
+  const [savedEmail, setSavedEmail] = useState("");
   const [emailVerified, setEmailVerified] = useState(false);
+  const [emailCode, setEmailCode] = useState("");
+  const [emailOtpRequested, setEmailOtpRequested] = useState(false);
+  const [demoEmailCode, setDemoEmailCode] = useState("");
   const [currentPhone, setCurrentPhone] = useState("");
   const [phoneCode, setPhoneCode] = useState("");
   const [otpRequested, setOtpRequested] = useState(false);
@@ -42,6 +46,7 @@ export function MerchantSettingsPage() {
   const [profileLoaded, setProfileLoaded] = useState(false);
   const [profileSaving, setProfileSaving] = useState(false);
   const [phoneSaving, setPhoneSaving] = useState(false);
+  const [emailSaving, setEmailSaving] = useState(false);
   const [passwordSaving, setPasswordSaving] = useState(false);
   const [notice, setNotice] = useState("");
   const [error, setError] = useState("");
@@ -57,6 +62,7 @@ export function MerchantSettingsPage() {
       const res = await api.get("/merchant/settings/profile");
       const { merchant, owner } = res.data.data;
       setOwnerEmail(owner.email || "");
+      setSavedEmail(owner.email || "");
       setEmailVerified(Boolean(owner.email_verified_at));
       setProfile({
         name: merchant.name || "",
@@ -87,7 +93,6 @@ export function MerchantSettingsPage() {
     formData.append("category", profile.category);
     formData.append("city", profile.city);
     formData.append("owner_name", profile.owner_name);
-    formData.append("email", ownerEmail.trim());
     formData.append("google_review_url", profile.google_review_url);
     if (logoFile) formData.append("logo", logoFile);
 
@@ -97,6 +102,7 @@ export function MerchantSettingsPage() {
       });
       const { merchant, owner } = res.data.data;
       setOwnerEmail(owner.email || "");
+      setSavedEmail(owner.email || "");
       setEmailVerified(Boolean(owner.email_verified_at));
       setProfile({
         name: merchant.name || "",
@@ -113,6 +119,53 @@ export function MerchantSettingsPage() {
       setError(getErrorMessage(err, "Erreur lors de la mise à jour du profil."));
     } finally {
       setProfileSaving(false);
+    }
+  }
+
+  async function handleRequestEmailOtp(e) {
+    e?.preventDefault();
+    setNotice("");
+    setError("");
+    setEmailSaving(true);
+    setEmailCode("");
+    setDemoEmailCode("");
+
+    try {
+      const res = await api.post("/merchant/settings/email/request-otp", { email: ownerEmail.trim() });
+      setEmailOtpRequested(true);
+      setDemoEmailCode(res.data.demo_code || "");
+      setNotice(res.data.message || "Un code de vérification a été envoyé à votre adresse e-mail.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Impossible d'envoyer le code par e-mail."));
+    } finally {
+      setEmailSaving(false);
+    }
+  }
+
+  async function handleConfirmEmailOtp(e) {
+    e.preventDefault();
+    setNotice("");
+    setError("");
+    setEmailSaving(true);
+
+    try {
+      const res = await api.post("/merchant/settings/email/confirm-otp", {
+        email: ownerEmail.trim(),
+        code: emailCode,
+      });
+      const verifiedOwner = res.data.data.owner;
+      setOwnerEmail(verifiedOwner.email || "");
+      setSavedEmail(verifiedOwner.email || "");
+      setEmailVerified(Boolean(verifiedOwner.email_verified_at));
+      setEmailOtpRequested(false);
+      setEmailCode("");
+      setDemoEmailCode("");
+      await refreshUser();
+      setNotice(res.data.message || "Adresse e-mail vérifiée et ajoutée au compte.");
+    } catch (err) {
+      setError(getErrorMessage(err, "Impossible de vérifier le code e-mail."));
+    } finally {
+      setEmailSaving(false);
     }
   }
 
@@ -200,6 +253,9 @@ export function MerchantSettingsPage() {
     );
   }
 
+  const emailMatchesSaved = ownerEmail.trim().toLowerCase() === savedEmail.trim().toLowerCase();
+  const savedEmailIsVerified = Boolean(savedEmail && emailVerified);
+
   return (
     <div className="grid gap-4 lg:grid-cols-2">
       {notice && (
@@ -243,22 +299,6 @@ export function MerchantSettingsPage() {
               onChange={(e) => setProfile({ ...profile, owner_name: e.target.value })}
               required
             />
-            <div>
-              <Input
-                type="email"
-                label="E-mail de connexion (facultatif)"
-                placeholder="nom@exemple.ma"
-                value={ownerEmail}
-                onChange={(e) => setOwnerEmail(e.target.value)}
-              />
-              <p className={emailVerified ? "mt-1 text-xs text-[#19C37D]" : "mt-1 text-xs text-[#171717]/55"}>
-                {emailVerified
-                  ? "E-mail vérifié. Vous pouvez vous connecter avec votre numéro ou cet e-mail et le même mot de passe."
-                  : ownerEmail
-                    ? "E-mail en attente de vérification. Un lien sera envoyé après l’enregistrement."
-                    : "Après vérification, vous pourrez vous connecter avec votre numéro ou cet e-mail et le même mot de passe."}
-              </p>
-            </div>
           </div>
 
           <Input
@@ -302,6 +342,74 @@ export function MerchantSettingsPage() {
             Enregistrer les informations
           </Button>
         </form>
+      </Card>
+
+      <Card className="lg:col-span-2">
+        <h2 className="mb-1 text-base font-bold text-[#171717]">E-mail de connexion</h2>
+        <p className="mb-4 text-sm text-[#171717]/60">
+          Vérifiez votre adresse avec le code envoyé dans sa boîte e-mail. Après validation, vous pourrez vous connecter avec votre numéro ou votre e-mail et le même mot de passe.
+        </p>
+        <form onSubmit={handleRequestEmailOtp} className="flex flex-col gap-3">
+          <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+            <Input
+              type="email"
+              label="Adresse e-mail"
+              placeholder="nom@exemple.ma"
+              value={ownerEmail}
+              onChange={(e) => {
+                setOwnerEmail(e.target.value);
+                setEmailOtpRequested(false);
+                setEmailCode("");
+                setDemoEmailCode("");
+              }}
+              required
+            />
+            <Button
+              type="submit"
+              variant="outline"
+              loading={emailSaving && !emailOtpRequested}
+              disabled={!ownerEmail.trim() || (emailMatchesSaved && savedEmailIsVerified)}
+            >
+              {savedEmailIsVerified && emailMatchesSaved ? "E-mail déjà vérifié" : "Envoyer le code"}
+            </Button>
+          </div>
+          <p className={savedEmailIsVerified && emailMatchesSaved ? "text-xs font-medium text-[#15803D]" : "text-xs font-medium text-[#171717]/55"}>
+            {savedEmailIsVerified && emailMatchesSaved
+              ? "Votre adresse e-mail est vérifiée."
+              : savedEmailIsVerified
+                ? `L’adresse actuelle ${savedEmail} reste active jusqu’à la vérification de la nouvelle adresse.`
+                : savedEmail
+                  ? `L’adresse ${savedEmail} n’est pas encore vérifiée.`
+                  : "Aucune adresse e-mail n’est encore associée à votre compte."}
+          </p>
+        </form>
+        {emailOtpRequested && (
+          <form onSubmit={handleConfirmEmailOtp} className="mt-4 flex flex-col gap-3 rounded-xl bg-[#F7F7FA] p-4">
+            <p className="text-sm font-semibold text-[#171717]">Saisissez le code reçu à {ownerEmail.trim()}.</p>
+            {demoEmailCode && (
+              <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                Code de démonstration : <strong className="tracking-wider">{demoEmailCode}</strong>. Pour recevoir le code dans Gmail, configurez SMTP Gmail dans backend/.env.
+              </p>
+            )}
+            <div className="grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto] sm:items-end">
+              <Input
+                label="Code de vérification *"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                maxLength={6}
+                value={emailCode}
+                onChange={(e) => setEmailCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                required
+              />
+              <Button type="submit" variant="primary" loading={emailSaving} disabled={emailCode.length !== 6}>
+                Vérifier l’adresse
+              </Button>
+              <Button type="button" variant="outline" loading={emailSaving} onClick={handleRequestEmailOtp}>
+                Renvoyer le code
+              </Button>
+            </div>
+          </form>
+        )}
       </Card>
 
       <Card>

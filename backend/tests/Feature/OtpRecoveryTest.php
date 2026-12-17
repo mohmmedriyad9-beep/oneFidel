@@ -92,7 +92,7 @@ class OtpRecoveryTest extends TestCase
             'name' => 'Activation Test',
             'slug' => 'activation-test',
             'category' => 'cafe',
-            'status' => Merchant::STATUS_ACTIVE,
+            'status' => Merchant::STATUS_PENDING_ACTIVATION,
         ]);
 
         $activationToken = Str::random(64);
@@ -143,5 +143,6 @@ class OtpRecoveryTest extends TestCase
         $this->assertSame($phone, $owner->fresh()->phone);
         $this->assertTrue(Hash::check('Password@123', $owner->fresh()->password));
         $this->assertNull($owner->fresh()->onboarding_token);
+        $this->assertSame(Merchant::STATUS_ACTIVE, $merchant->fresh()->status);
     }
 }

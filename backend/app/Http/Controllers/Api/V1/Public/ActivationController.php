@@ -6,6 +6,7 @@ use App\Contracts\OtpServiceInterface;
 use App\Http\Controllers\Controller;
 use App\Http\Resources\V1\UserResource;
 use App\Models\OtpVerification;
+use App\Models\Merchant;
 use App\Models\User;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -26,15 +27,16 @@ class ActivationController extends Controller
         return response()->json([
             'owner_name' => $user->name,
             'role' => $user->role,
-            'merchant' => [
-                'id' => $user->merchant?->id,
-                'name' => $user->merchant?->name,
-                'category' => $user->merchant?->category,
-                'city' => $user->merchant?->city,
-                'logo_url' => $user->merchant?->logo_path
+            'merchant' => $user->merchant ? [
+                'id' => $user->merchant->id,
+                'name' => $user->merchant->name,
+                'category' => $user->merchant->category,
+                'city' => $user->merchant->city,
+                'phone' => $user->merchant->phone,
+                'logo_url' => $user->merchant->logo_path
                     ? asset('storage/' . $user->merchant->logo_path)
                     : null,
-            ],
+            ] : null,
         ]);
     }
 
@@ -49,7 +51,7 @@ class ActivationController extends Controller
         $phone = $validated['phone'];
 
         $recentOtp = OtpVerification::where('identifier', $phone)
-            ->where('merchant_id', $user->merchant_id)
+            ->where('user_id', $user->id)
             ->whereNull('verified_at')
             ->where('created_at', '>=', now()->subSeconds(60))
             ->exists();
@@ -65,6 +67,7 @@ class ActivationController extends Controller
         OtpVerification::create([
             'identifier' => $phone,
             'merchant_id' => $user->merchant_id,
+            'user_id' => $user->id,
             'code_hash' => Hash::make($code),
             'attempts' => 0,
             'expires_at' => now()->addMinutes(5),
@@ -91,7 +94,7 @@ class ActivationController extends Controller
         ]);
 
         $otp = OtpVerification::where('identifier', $validated['phone'])
-            ->where('merchant_id', $user->merchant_id)
+            ->where('user_id', $user->id)
             ->whereNull('verified_at')
             ->latest('id')
             ->first();
@@ -137,7 +140,7 @@ class ActivationController extends Controller
         ]);
 
         $otp = OtpVerification::where('identifier', $validated['phone'])
-            ->where('merchant_id', $user->merchant_id)
+            ->where('user_id', $user->id)
             ->latest('id')
             ->first();
 
@@ -167,11 +170,17 @@ class ActivationController extends Controller
                 'phone' => $validated['phone'],
                 'password' => Hash::make($validated['password']),
                 'onboarding_token' => null,
+                'onboarding_expires_at' => null,
                 'is_active' => true,
             ]);
 
-            if ($lockedUser->isMerchantOwner() && $lockedUser->merchant && !$lockedUser->merchant->phone) {
-                $lockedUser->merchant->update(['phone' => $validated['phone']]);
+            if ($lockedUser->isMerchantOwner() && $lockedUser->merchant) {
+                $lockedUser->merchant->update([
+                    'phone' => $validated['phone'],
+                    'status' => $lockedUser->merchant->status === Merchant::STATUS_PENDING_ACTIVATION
+                        ? Merchant::STATUS_ACTIVE
+                        : $lockedUser->merchant->status,
+                ]);
             }
         });
 
@@ -188,10 +197,16 @@ class ActivationController extends Controller
 
     private function findPendingUser(string $token): User
     {
-        return User::with('merchant')
+        $user = User::with('merchant')
             ->where('onboarding_token', $token)
-            ->whereIn('role', [User::ROLE_MERCHANT_OWNER, User::ROLE_MERCHANT_STAFF])
+            ->whereIn('role', [User::ROLE_MERCHANT_OWNER, User::ROLE_MERCHANT_STAFF, User::ROLE_COMMERCIAL])
             ->where('is_active', true)
             ->firstOrFail();
+
+        if ($user->onboarding_expires_at && $user->onboarding_expires_at->isPast()) {
+            abort(410, 'Lien d’activation expiré. Demandez un nouveau lien à votre contact OneFidel.');
+        }
+
+        return $user;
     }
 }

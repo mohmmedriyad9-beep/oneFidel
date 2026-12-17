@@ -15,7 +15,6 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
-use Illuminate\Support\Facades\URL;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
@@ -45,8 +44,6 @@ class MerchantSettingsController extends Controller
         abort_unless($merchant, 404, 'Commerçant introuvable.');
 
         $data = $request->validated();
-        $emailNeedsVerification = !empty($data['email'])
-            && ($owner->email !== $data['email'] || !$owner->email_verified_at);
         $oldLogoPath = $merchant->logo_path;
         $newLogoPath = $request->file('logo')?->store('logos', 'public');
 
@@ -56,7 +53,6 @@ class MerchantSettingsController extends Controller
                     'name', 'category', 'city', 'google_review_url', 'logo_path',
                 ]);
                 $oldValues['owner_name'] = $owner->name;
-                $oldValues['owner_email'] = $owner->email;
 
                 $merchant->update([
                     'name' => $data['name'],
@@ -67,11 +63,7 @@ class MerchantSettingsController extends Controller
                 ]);
                 $ownerUpdates = [
                     'name' => $data['owner_name'],
-                    'email' => $data['email'] ?? null,
                 ];
-                if ($owner->email !== ($data['email'] ?? null)) {
-                    $ownerUpdates['email_verified_at'] = null;
-                }
                 $owner->update($ownerUpdates);
 
                 $this->auditService->log(
@@ -86,7 +78,6 @@ class MerchantSettingsController extends Controller
                         'google_review_url' => $merchant->google_review_url,
                         'logo_path' => $merchant->logo_path,
                         'owner_name' => $owner->name,
-                        'owner_email' => $owner->email,
                     ],
                     ipAddress: $request->ip()
                 );
@@ -103,35 +94,8 @@ class MerchantSettingsController extends Controller
             Storage::disk('public')->delete($oldLogoPath);
         }
 
-        $message = 'Paramètres du commerçant mis à jour.';
-        if ($emailNeedsVerification && in_array(config('mail.default'), ['log', 'array'], true)) {
-            $message .= ' L’envoi Gmail n’est pas configuré. Ajoutez les paramètres SMTP Gmail dans le fichier backend/.env.';
-        } elseif ($emailNeedsVerification) {
-            $verificationUrl = URL::temporarySignedRoute(
-                'merchant.email.verify',
-                now()->addHour(),
-                ['user' => $owner->id, 'hash' => sha1((string) $owner->email)]
-            );
-
-            try {
-                Mail::raw(
-                    "Bonjour {$owner->name},\n\nCliquez sur le lien suivant pour vérifier votre adresse e-mail et activer la connexion avec votre e-mail :\n{$verificationUrl}\n\nCe lien expire dans une heure.",
-                    function ($mail) use ($owner) {
-                        $mail->to($owner->email)->subject('OneFidel — Vérification de votre adresse e-mail');
-                    }
-                );
-                $message .= ' Un e-mail de vérification vient de vous être envoyé.';
-            } catch (\Throwable $error) {
-                Log::warning('[MerchantEmailVerification] Mail send failed', [
-                    'user_id' => $owner->id,
-                    'error' => $error->getMessage(),
-                ]);
-                $message .= ' L’e-mail de vérification n’a pas pu être envoyé. Vérifiez la configuration e-mail.';
-            }
-        }
-
         return response()->json([
-            'message' => $message,
+            'message' => 'Paramètres du commerçant mis à jour.',
             'data' => $this->settingsData($owner->fresh()),
         ]);
     }
@@ -161,6 +125,144 @@ class MerchantSettingsController extends Controller
         );
 
         return response()->json(['message' => 'Mot de passe mis à jour.']);
+    }
+
+    public function requestEmailOtp(Request $request): JsonResponse
+    {
+        $owner = $request->user();
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($owner->id)],
+        ]);
+
+        if ($validated['email'] === mb_strtolower((string) $owner->email) && $owner->email_verified_at) {
+            throw ValidationException::withMessages([
+                'email' => ['Cette adresse e-mail est déjà vérifiée sur votre compte.'],
+            ]);
+        }
+
+        $recentOtp = OtpVerification::query()
+            ->where('user_id', $owner->id)
+            ->where('identifier', $validated['email'])
+            ->whereNull('verified_at')
+            ->where('created_at', '>=', now()->subSeconds(60))
+            ->exists();
+        if ($recentOtp) {
+            throw ValidationException::withMessages([
+                'email' => ['Veuillez patienter 60 secondes avant de redemander un code.'],
+            ]);
+        }
+
+        $code = str_pad((string) random_int(0, 999999), 6, '0', STR_PAD_LEFT);
+        $otp = OtpVerification::create([
+            'identifier' => $validated['email'],
+            'merchant_id' => $owner->merchant_id,
+            'user_id' => $owner->id,
+            'code_hash' => Hash::make($code),
+            'attempts' => 0,
+            'expires_at' => now()->addMinutes(5),
+            'ip_address' => $request->ip(),
+        ]);
+
+        $demoMailer = in_array(config('mail.default'), ['log', 'array'], true);
+        if ($demoMailer && !app()->environment('local', 'testing')) {
+            $otp->delete();
+            abort(503, 'Le service e-mail doit être configuré avant de vérifier une adresse.');
+        }
+
+        if (!$demoMailer) {
+            try {
+                Mail::raw(
+                    "Bonjour {$owner->name},\n\nVotre code OneFidel pour vérifier cette adresse e-mail est : {$code}\n\nCe code expire dans 5 minutes. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.",
+                    function ($mail) use ($owner, $validated) {
+                        $mail->to($validated['email'])->subject('OneFidel — Code de vérification e-mail');
+                    }
+                );
+            } catch (\Throwable $error) {
+                $otp->delete();
+                Log::warning('[MerchantEmailOtp] Mail send failed', [
+                    'user_id' => $owner->id,
+                    'error' => $error->getMessage(),
+                ]);
+                throw ValidationException::withMessages([
+                    'email' => ['Impossible d’envoyer le code. Vérifiez la configuration e-mail et réessayez.'],
+                ]);
+            }
+        }
+
+        $isLocalDemo = $demoMailer && app()->environment('local', 'testing');
+        return response()->json([
+            'message' => $isLocalDemo
+                ? 'Mode de démonstration actif. Configurez Gmail SMTP pour recevoir le code par e-mail.'
+                : 'Un code de vérification a été envoyé à votre adresse e-mail.',
+            'expires_in_minutes' => 5,
+            'is_demo' => $isLocalDemo,
+            'demo_code' => $isLocalDemo ? $code : null,
+        ]);
+    }
+
+    public function confirmEmailOtp(Request $request): JsonResponse
+    {
+        $owner = $request->user();
+        $request->merge(['email' => mb_strtolower(trim((string) $request->input('email')))]);
+        $validated = $request->validate([
+            'email' => ['required', 'email', 'max:150', Rule::unique('users', 'email')->ignore($owner->id)],
+            'code' => ['required', 'string', 'size:6'],
+        ]);
+
+        $otp = OtpVerification::query()
+            ->where('user_id', $owner->id)
+            ->where('merchant_id', $owner->merchant_id)
+            ->where('identifier', $validated['email'])
+            ->whereNull('verified_at')
+            ->latest('id')
+            ->first();
+
+        if (!$otp || $otp->isExpired()) {
+            throw ValidationException::withMessages([
+                'code' => ['Code expiré ou introuvable. Demandez un nouveau code.'],
+            ]);
+        }
+        if ($otp->attempts >= 5) {
+            throw ValidationException::withMessages([
+                'code' => ['Nombre maximal de tentatives atteint. Demandez un nouveau code.'],
+            ]);
+        }
+        if (!Hash::check($validated['code'], $otp->code_hash)) {
+            $otp->increment('attempts');
+            throw ValidationException::withMessages(['code' => ['Code invalide.']]);
+        }
+
+        DB::transaction(function () use ($owner, $otp, $validated, $request): void {
+            $lockedOtp = OtpVerification::query()->whereKey($otp->id)->lockForUpdate()->firstOrFail();
+            if ($lockedOtp->verified_at || $lockedOtp->isExpired()) {
+                throw ValidationException::withMessages([
+                    'code' => ['Code expiré ou déjà utilisé. Demandez un nouveau code.'],
+                ]);
+            }
+
+            $lockedOwner = User::query()->whereKey($owner->id)->lockForUpdate()->firstOrFail();
+            $oldEmail = $lockedOwner->email;
+            $lockedOwner->update([
+                'email' => $validated['email'],
+                'email_verified_at' => now(),
+            ]);
+            $lockedOtp->update(['verified_at' => now()]);
+
+            $this->auditService->log(
+                actor: $lockedOwner,
+                action: 'merchant.owner.email_verified',
+                entity: $lockedOwner,
+                oldValues: ['email' => $oldEmail],
+                newValues: ['email' => $validated['email'], 'email_verified' => true],
+                ipAddress: $request->ip()
+            );
+        });
+
+        return response()->json([
+            'message' => 'Adresse e-mail vérifiée et ajoutée au compte. Vous pouvez maintenant vous connecter avec votre e-mail ou votre numéro.',
+            'data' => $this->settingsData($owner->fresh()),
+        ]);
     }
 
     public function requestPhoneOtp(Request $request): JsonResponse

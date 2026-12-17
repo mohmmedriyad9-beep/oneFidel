@@ -27,8 +27,11 @@ export function MerchantActivationPage() {
   useEffect(() => {
     api
       .get(`/auth/activate/${token}`)
-      .then((res) => setInfo(res.data))
-      .catch(() => setError("Lien d'activation invalide ou déjà utilisé."))
+      .then((res) => {
+        setInfo(res.data);
+        setPhone(res.data.merchant?.phone || "");
+      })
+      .catch((err) => setError(err.response?.data?.message || "Lien d'activation invalide ou déjà utilisé."))
       .finally(() => setLoading(false));
   }, [token]);
 
@@ -141,7 +144,7 @@ export function MerchantActivationPage() {
                 </div>
               )}
               <div className="text-left">
-                <h1 className="text-lg font-bold text-[#171717]">{info.merchant?.name}</h1>
+                <h1 className="text-lg font-bold text-[#171717]">{info.merchant?.name || "Espace Commercial"}</h1>
                 <p className="text-xs text-[#171717]/60">Bienvenue, {info.owner_name}</p>
               </div>
             </div>
