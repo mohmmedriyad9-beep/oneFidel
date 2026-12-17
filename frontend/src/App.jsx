@@ -1,5 +1,7 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 import { SuperAdminDashboardPage } from "./features/admin/SuperAdminDashboardPage";
+import { CommercialDashboardPage } from "./features/commercial/CommercialDashboardPage";
+import { CommercialSettingsPage } from "./features/commercial/CommercialSettingsPage";
 import { AuthProvider } from "./features/authentication/AuthContext";
 import { LoginPage } from "./features/authentication/LoginPage";
 import { MerchantActivationPage } from "./features/authentication/MerchantActivationPage";
@@ -27,6 +29,22 @@ export function App() {
           element={
             <ProtectedRoute allowedRoles={["SUPER_ADMIN"]}>
               <SuperAdminDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/commercial"
+          element={
+            <ProtectedRoute allowedRoles={["COMMERCIAL"]}>
+              <CommercialDashboardPage />
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/commercial/settings"
+          element={
+            <ProtectedRoute allowedRoles={["COMMERCIAL"]}>
+              <CommercialSettingsPage />
             </ProtectedRoute>
           }
         />
