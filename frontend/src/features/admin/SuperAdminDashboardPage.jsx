@@ -1,17 +1,20 @@
 import { useEffect, useState } from "react";
 import { jsPDF } from "jspdf";
 import QRCode from "qrcode";
-import { Activity, CalendarDays, Check, Clock, Copy, Download, Eye, Layers, LogOut, MapPin, Pencil, Plus, Power, PowerOff, QrCode, Share2, Store, Trash2, Users, X } from "lucide-react";
+import { Activity, CalendarDays, Check, ChevronLeft, ChevronRight, Clock, Copy, Download, Eye, Layers, LogOut, MapPin, Pencil, Plus, Power, PowerOff, QrCode, Search, Share2, Store, Trash2, Users, X } from "lucide-react";
 import { Badge } from "../../components/ui/Badge";
 import { Button } from "../../components/ui/Button";
 import { Card } from "../../components/ui/Card";
 import { Input } from "../../components/ui/Input";
+import { CityCombobox } from "../../components/ui/CityCombobox";
+import { MerchantCategoryCombobox } from "../../components/ui/MerchantCategoryCombobox";
 import { api } from "../../lib/api";
 import { useAuth } from "../authentication/AuthContext";
 
 const TABS = [
   { id: "overview", label: "Vue Globale", icon: Layers },
   { id: "stands", label: "Stand Pool", icon: QrCode },
+  { id: "commercials", label: "Équipe terrain", icon: Users },
   { id: "merchants", label: "Commerçants", icon: Store },
 ];
 
@@ -43,6 +46,171 @@ const OVERVIEW_PERIODS = [
 ];
 
 const overviewNumber = (value) => new Intl.NumberFormat("fr-FR").format(Number(value) || 0);
+
+const normalizeForSearch = (value) =>
+  String(value ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase("fr")
+    .trim();
+
+function ListSearchControls({ searchValue, onSearchChange, placeholder, pageSize, onPageSizeChange, filterValue, onFilterChange, filterOptions, filterLabel = "Filtrer" }) {
+  return (
+    <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <label className="relative block min-w-0 flex-1">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#171717]/40" />
+        <input
+          type="search"
+          value={searchValue}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder={placeholder}
+          aria-label={placeholder}
+          className="w-full rounded-xl border border-[#171717]/15 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#5B3DF5]/50 focus:ring-2 focus:ring-[#5B3DF5]/10"
+        />
+      </label>
+      <div className="flex flex-wrap items-center gap-2">
+        {filterOptions && (
+          <label className="flex shrink-0 items-center gap-2 text-xs font-semibold text-[#171717]/65">
+            <span>{filterLabel}</span>
+            <select
+              value={filterValue}
+              onChange={(event) => onFilterChange(event.target.value)}
+              className="max-w-[190px] rounded-lg border border-[#171717]/15 bg-white px-2.5 py-2 text-sm text-[#171717]"
+              aria-label={filterLabel}
+            >
+              {filterOptions.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+            </select>
+          </label>
+        )}
+        <label className="flex shrink-0 items-center gap-2 text-xs font-semibold text-[#171717]/65">
+          <span>Afficher</span>
+          <select
+            value={pageSize}
+            onChange={(event) => onPageSizeChange(event.target.value)}
+            className="rounded-lg border border-[#171717]/15 bg-white px-2.5 py-2 text-sm text-[#171717]"
+            aria-label="Nombre d’éléments affichés par page"
+          >
+            <option value="10">10</option>
+            <option value="25">25</option>
+            <option value="50">50</option>
+            <option value="100">100</option>
+            <option value="all">Tout</option>
+          </select>
+          <span>éléments</span>
+        </label>
+      </div>
+    </div>
+  );
+}
+function StandMultiSelect({ stands, selectedIds, onChange }) {
+  const [query, setQuery] = useState("");
+  const [isOpen, setIsOpen] = useState(false);
+  const normalizedQuery = normalizeForSearch(query);
+  const selectedStands = selectedIds
+    .map((id) => stands.find((stand) => stand.id === id))
+    .filter(Boolean);
+  const matches = normalizedQuery
+    ? stands.filter((stand) => !selectedIds.includes(stand.id) && normalizeForSearch(stand.stand_code).includes(normalizedQuery))
+    : [];
+
+  function addStand(stand) {
+    if (!selectedIds.includes(stand.id)) onChange([...selectedIds, stand.id]);
+    setQuery("");
+    setIsOpen(false);
+  }
+
+  return (
+    <div className="flex flex-col gap-2">
+      <label htmlFor="commercial-stand-search" className="text-xs font-bold text-[#171717]">Attribuer des stands existants</label>
+      <div className="relative">
+        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#171717]/40" />
+        <input
+          id="commercial-stand-search"
+          type="search"
+          role="combobox"
+          aria-expanded={isOpen && Boolean(normalizedQuery)}
+          aria-controls="commercial-stand-options"
+          aria-autocomplete="list"
+          autoComplete="off"
+          placeholder="Rechercher un code, ex. OF-1028"
+          value={query}
+          onFocus={() => setIsOpen(true)}
+          onChange={(event) => { setQuery(event.target.value); setIsOpen(true); }}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") setIsOpen(false);
+            if (event.key === "Enter" && isOpen && normalizedQuery) { event.preventDefault(); if (matches[0]) addStand(matches[0]); }
+          }}
+          onBlur={(event) => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setIsOpen(false); }}
+          className="w-full rounded-xl border border-[#171717]/15 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#5B3DF5]"
+        />
+        {isOpen && normalizedQuery && (
+          <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-[#171717]/10 bg-white p-1 shadow-xl">
+            {matches.length ? (
+              <ul id="commercial-stand-options" role="listbox" aria-label="Stands disponibles">
+                {matches.slice(0, 8).map((stand) => (
+                  <li key={stand.id}>
+                    <button type="button" role="option" aria-selected={selectedIds.includes(stand.id)} onMouseDown={(event) => event.preventDefault()} onClick={() => addStand(stand)} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-[#F7F7FA]">
+                      <span>{stand.stand_code}</span><span className="text-xs font-medium text-[#5B3DF5]">Ajouter</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : <p className="px-3 py-2 text-sm text-[#171717]/55">Aucun stand disponible trouvé.</p>}
+          </div>
+        )}
+      </div>
+      {selectedStands.length > 0 ? (
+        <div className="flex flex-wrap items-center gap-1.5" aria-label={`${selectedStands.length} stand(s) sélectionné(s)`}>
+          {selectedStands.map((stand) => (
+            <span key={stand.id} className="inline-flex items-center gap-1 rounded-full bg-[#5B3DF5]/10 py-1 pl-2.5 pr-1 text-xs font-bold text-[#5B3DF5]">
+              {stand.stand_code}
+              <button type="button" aria-label={`Retirer le stand ${stand.stand_code}`} onClick={() => onChange(selectedIds.filter((id) => id !== stand.id))} className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#5B3DF5]/15"><X className="h-3 w-3"/></button>
+            </span>
+          ))}
+          <span className="text-[11px] font-medium text-[#171717]/50">{selectedStands.length} sélectionné(s)</span>
+        </div>
+      ) : <p className="text-[11px] text-[#171717]/50">Aucun stand existant sélectionné.</p>}
+    </div>
+  );
+}
+
+function ListPagination({ total, page, pageSize, onPageChange }) {
+  const rowsPerPage = pageSize === "all" ? Math.max(total, 1) : Number(pageSize);
+  const pageCount = Math.max(1, Math.ceil(total / rowsPerPage));
+  const firstItem = total === 0 ? 0 : (page - 1) * rowsPerPage + 1;
+  const lastItem = pageSize === "all" ? total : Math.min(page * rowsPerPage, total);
+
+  return (
+    <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#171717]/10 pt-3">
+      <p className="text-xs font-medium text-[#171717]/55">
+        {total === 0 ? "Aucun résultat" : `Affichage ${firstItem}–${lastItem} sur ${total}`}
+      </p>
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          aria-label="Page précédente"
+          disabled={page <= 1}
+          onClick={() => onPageChange(Math.max(1, page - 1))}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#171717]/15 text-[#171717] transition hover:bg-[#F7F7FA] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronLeft className="h-4 w-4" />
+        </button>
+        <span className="min-w-[76px] text-center text-xs font-semibold text-[#171717]/65">
+          Page {page} / {pageCount}
+        </span>
+        <button
+          type="button"
+          aria-label="Page suivante"
+          disabled={page >= pageCount}
+          onClick={() => onPageChange(Math.min(pageCount, page + 1))}
+          className="inline-flex h-9 w-9 items-center justify-center rounded-lg border border-[#171717]/15 text-[#171717] transition hover:bg-[#F7F7FA] disabled:cursor-not-allowed disabled:opacity-40"
+        >
+          <ChevronRight className="h-4 w-4" />
+        </button>
+      </div>
+    </div>
+  );
+}
 
 function OverviewMetricCard({ icon: Icon, title, value, detail, tone = "purple" }) {
   const tones = {
@@ -118,6 +286,70 @@ function ActivityTrendChart({ data }) {
   );
 }
 
+function TeamDistributionChart({ rows, total }) {
+  const colors = ["#5B3DF5", "#19C37D", "#F59E0B", "#0EA5E9", "#EC4899", "#8B5CF6"];
+  const radius = 48;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const segments = rows.map((row) => {
+    const length = total > 0 ? (row.createdInPeriod / total) * circumference : 0;
+    const segment = { ...row, color: colors[Number(row.id) % colors.length], length, offset };
+    offset += length;
+    return segment;
+  });
+
+  return (
+    <div className="grid items-center gap-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-5">
+      <div className="mx-auto flex flex-col items-center">
+        <svg className="h-36 w-36" viewBox="0 0 140 140" role="img" aria-label={`Répartition des ${overviewNumber(total)} commerces créés par l’équipe terrain`}>
+          <circle cx="70" cy="70" r={radius} fill="none" stroke="#171717" strokeOpacity="0.07" strokeWidth="17" />
+          {segments.map((segment) => segment.length > 0 && (
+            <circle
+              key={segment.id}
+              cx="70"
+              cy="70"
+              r={radius}
+              fill="none"
+              stroke={segment.color}
+              strokeWidth="17"
+              strokeDasharray={`${segment.length} ${circumference - segment.length}`}
+              strokeDashoffset={-segment.offset}
+              transform="rotate(-90 70 70)"
+            >
+              <title>{`${segment.name} · ${overviewNumber(segment.createdInPeriod)} commerces`}</title>
+            </circle>
+          ))}
+          <text x="70" y="67" textAnchor="middle" fontSize="23" fontWeight="800" fill="#171717">{overviewNumber(total)}</text>
+          <text x="70" y="84" textAnchor="middle" fontSize="9" fontWeight="600" fill="#171717" fillOpacity="0.55">commerces</text>
+        </svg>
+      </div>
+      <div className="divide-y divide-[#171717]/5">
+        {rows.map((commercial) => {
+          const percentage = total > 0 ? Math.round((commercial.createdInPeriod / total) * 100) : 0;
+          return (
+            <div key={commercial.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
+              <div className="flex min-w-0 items-start gap-2">
+                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors[Number(commercial.id) % colors.length] }} />
+                <div className="min-w-0">
+                  <p className="truncate text-xs font-bold text-[#171717]">{commercial.name}</p>
+                  <p className="mt-0.5 text-[9px] leading-relaxed text-[#171717]/50 sm:text-[10px]">
+                    {overviewNumber(commercial.usedStands)} utilisés · {overviewNumber(commercial.availableStands)} disponibles
+                    {commercial.lastCreatedAt && <> · Dernier ajout {commercial.lastCreatedAt.toLocaleDateString("fr-FR")}</>}
+                  </p>
+                </div>
+              </div>
+              <div className="shrink-0 text-right">
+                <p className="text-sm font-extrabold text-[#171717]">{overviewNumber(commercial.createdInPeriod)}</p>
+                <p className="text-[9px] font-semibold text-[#171717]/45">{percentage}%</p>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 export function SuperAdminDashboardPage() {
   const { logout } = useAuth();
   const [activeTab, setActiveTab] = useState("overview");
@@ -127,6 +359,24 @@ export function SuperAdminDashboardPage() {
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [stands, setStands] = useState([]);
   const [merchants, setMerchants] = useState([]);
+  const [commercials, setCommercials] = useState([]);
+  const [commercialForm, setCommercialForm] = useState({ name: "", stand_ids: [], new_stand_count: "0" });
+  const [commercialSubmitting, setCommercialSubmitting] = useState(false);
+  const [commercialModalOpen, setCommercialModalOpen] = useState(false);
+  const [renewingCommercialId, setRenewingCommercialId] = useState(null);
+  const [togglingCommercialId, setTogglingCommercialId] = useState(null);
+  const [standSearch, setStandSearch] = useState("");
+  const [standAvailabilityFilter, setStandAvailabilityFilter] = useState("all");
+  const [standPage, setStandPage] = useState(1);
+  const [standPageSize, setStandPageSize] = useState("10");
+  const [merchantSearch, setMerchantSearch] = useState("");
+  const [merchantStatusFilter, setMerchantStatusFilter] = useState("all");
+  const [merchantPage, setMerchantPage] = useState(1);
+  const [merchantPageSize, setMerchantPageSize] = useState("10");
+  const [commercialSearch, setCommercialSearch] = useState("");
+  const [commercialStatusFilter, setCommercialStatusFilter] = useState("all");
+  const [commercialPage, setCommercialPage] = useState(1);
+  const [commercialPageSize, setCommercialPageSize] = useState("10");
 
   const [assignMap, setAssignMap] = useState({});
 
@@ -161,15 +411,32 @@ export function SuperAdminDashboardPage() {
     }
   }
 
+  async function fetchAllPages(endpoint) {
+    const allItems = [];
+    let page = 1;
+    let lastPage = 1;
+
+    do {
+      const response = await api.get(endpoint, { params: { page } });
+      allItems.push(...(response.data.data || []));
+      lastPage = Number(response.data.meta?.last_page || 1);
+      page += 1;
+    } while (page <= lastPage);
+
+    return allItems;
+  }
+
   async function loadAll() {
-    const [ovRes, stRes, meRes] = await Promise.all([
+    const [ovRes, allStands, allMerchants, allCommercials] = await Promise.all([
       api.get("/admin/overview", { params: { period: overviewPeriod } }),
-      api.get("/admin/stands"),
-      api.get("/admin/merchants"),
+      fetchAllPages("/admin/stands"),
+      fetchAllPages("/admin/merchants"),
+      api.get("/admin/commercials"),
     ]);
     setOverview(ovRes.data.data);
-    setStands(stRes.data.data || []);
-    setMerchants(meRes.data.data || []);
+    setStands(allStands);
+    setMerchants(allMerchants);
+    setCommercials(allCommercials.data.data || []);
   }
 
   async function handleDownloadStandPdf(stand) {
@@ -454,6 +721,63 @@ export function SuperAdminDashboardPage() {
     });
   }
 
+  async function handleCreateCommercial(event) {
+    event.preventDefault();
+    setNotice("");
+    setError("");
+    setCommercialSubmitting(true);
+    try {
+      const response = await api.post("/admin/commercials", {
+        ...commercialForm,
+        new_stand_count: Number(commercialForm.new_stand_count || 0),
+      });
+      setNotice(`Compte commercial créé. ${response.data.data.stands.length} stand(s) attribués. Le lien d’activation est prêt à être partagé.`);
+      setCommercialForm({ name: "", stand_ids: [], new_stand_count: "0" });
+      setCommercialModalOpen(false);
+      await loadAll();
+    } catch (err) {
+      const firstErr = err.response?.data?.errors ? Object.values(err.response.data.errors).flat()[0] : null;
+      setError(firstErr || err.response?.data?.message || "Impossible de créer le compte commercial.");
+    } finally {
+      setCommercialSubmitting(false);
+    }
+  }
+
+  async function handleToggleCommercialStatus(commercial) {
+    const isActive = !commercial.is_active;
+    setError("");
+    setNotice("");
+    setTogglingCommercialId(commercial.id);
+
+    try {
+      const response = await api.patch(`/admin/commercials/${commercial.id}/status`, { is_active: isActive });
+      const updated = response.data.data;
+      setCommercials((current) => current.map((item) => item.id === commercial.id ? { ...item, ...updated } : item));
+      setNotice(isActive ? "Compte commercial activé." : "Compte commercial désactivé. Ses sessions ont été révoquées.");
+    } catch (err) {
+      setError(err.response?.data?.message || "Impossible de modifier le statut du commercial.");
+    } finally {
+      setTogglingCommercialId(null);
+    }
+  }
+  async function renewCommercialActivation(commercial) {
+    setError("");
+    setNotice("");
+    setRenewingCommercialId(commercial.id);
+    try {
+      const response = await api.post(`/admin/commercials/${commercial.id}/activation-link`);
+      const updated = response.data.data;
+      setCommercials((current) => current.map((item) => item.id === commercial.id ? { ...item, ...updated } : item));
+      setNotice("Nouveau lien d’activation créé pour 7 jours.");
+    } catch (err) {
+      setError(err.response?.data?.message || "Impossible de renouveler le lien du commercial.");
+    } finally {
+      setRenewingCommercialId(null);
+    }
+  }
+
+
+
   async function handleSubmitMerchant(e) {
     e.preventDefault();
     setNotice("");
@@ -482,7 +806,19 @@ export function SuperAdminDashboardPage() {
         if (merchantForm.owner_password) {
           payload.owner_password = merchantForm.owner_password;
         }
-        await api.put(`/admin/merchants/${editingMerchant.id}`, payload);
+        if (logoFile) {
+          const formData = new FormData();
+          formData.append("_method", "PUT");
+          Object.entries(payload).forEach(([key, value]) => {
+            formData.append(key, value == null ? "" : String(value));
+          });
+          formData.append("logo", logoFile);
+          await api.post(`/admin/merchants/${editingMerchant.id}`, formData, {
+            headers: { "Content-Type": "multipart/form-data" },
+          });
+        } else {
+          await api.put(`/admin/merchants/${editingMerchant.id}`, payload);
+        }
         setNotice("Commerçant mis à jour avec succès.");
         setEditingMerchant(null);
       } else {
@@ -582,6 +918,7 @@ export function SuperAdminDashboardPage() {
     setNotice("");
     setError("");
     setEditingMerchant(merchant);
+    setLogoFile(null);
     setMerchantForm({
       name: merchant.name || "",
       category: merchant.category || "cafe",
@@ -675,16 +1012,114 @@ export function SuperAdminDashboardPage() {
     }
   }
 
-  const availableStands = stands.filter((stand) => stand.status === "available");
+  const isStandFree = (stand) =>
+    stand.status === "available" && !stand.allocated_to_user_id && !stand.assigned_merchant_id;
+  const availableStands = stands.filter(isStandFree);
   const activeMerchants = merchants.filter(
     (merchant) => merchant.status === "active" && !merchant.stands?.length
   );
+  const normalizedStandSearch = normalizeForSearch(standSearch);
+  const filteredStands = stands.filter((stand) => {
+    const isFree = isStandFree(stand);
+    if (standAvailabilityFilter === "free" && !isFree) return false;
+    if (standAvailabilityFilter === "not_free" && isFree) return false;
+    if (!normalizedStandSearch) return true;
+    const statusLabel = isFree
+      ? "libre disponible"
+      : stand.allocated_to?.name
+        ? `commercial reserve ${stand.allocated_to.name}`
+        : stand.status === "assigned" || stand.assigned_merchant_id
+          ? "attribue"
+          : "inactif reserve";
+    return [stand.stand_code, stand.status, statusLabel, stand.assigned_merchant?.name, stand.assigned_merchant?.city]
+      .some((value) => normalizeForSearch(value).includes(normalizedStandSearch));
+  });
+  const standRowsPerPage = standPageSize === "all" ? Math.max(filteredStands.length, 1) : Number(standPageSize);
+  const standPageCount = Math.max(1, Math.ceil(filteredStands.length / standRowsPerPage));
+  const visibleStands = filteredStands.slice((standPage - 1) * standRowsPerPage, standPage * standRowsPerPage);
+  const normalizedMerchantSearch = normalizeForSearch(merchantSearch);
+  const filteredMerchants = merchants.filter((merchant) => {
+    const isStatusMatch = merchantStatusFilter === "all"
+      || merchant.status === merchantStatusFilter
+      || (merchantStatusFilter === "inactive_suspended" && ["inactive", "suspended"].includes(merchant.status));
+    if (!isStatusMatch) return false;
+    if (!normalizedMerchantSearch) return true;
+    const statusLabel = merchant.status === "active" ? "actif" : merchant.status === "pending_activation" ? "activation en attente" : merchant.status === "inactive" ? "inactif" : "suspendu";
+    return [
+      merchant.name, merchant.category, merchant.city, merchant.address, merchant.phone, merchant.email,
+      merchant.owner?.name, merchant.owner?.email, merchant.owner?.phone, statusLabel,
+      merchant.loyalty_program?.mode, ...(merchant.stands || []).map((stand) => stand.stand_code),
+    ].some((value) => normalizeForSearch(value).includes(normalizedMerchantSearch));
+  });
+  const merchantRowsPerPage = merchantPageSize === "all" ? Math.max(filteredMerchants.length, 1) : Number(merchantPageSize);
+  const merchantPageCount = Math.max(1, Math.ceil(filteredMerchants.length / merchantRowsPerPage));
+  const visibleMerchants = filteredMerchants.slice((merchantPage - 1) * merchantRowsPerPage, merchantPage * merchantRowsPerPage);
+  const periodEnd = new Date();
+  const periodStart = new Date(periodEnd);
+  if (overviewPeriod === "today") {
+    periodStart.setHours(0, 0, 0, 0);
+  } else if (overviewPeriod === "7d") {
+    periodStart.setDate(periodStart.getDate() - 6);
+    periodStart.setHours(0, 0, 0, 0);
+  } else if (overviewPeriod === "year") {
+    periodStart.setMonth(0, 1);
+    periodStart.setHours(0, 0, 0, 0);
+  } else {
+    periodStart.setDate(periodStart.getDate() - 29);
+    periodStart.setHours(0, 0, 0, 0);
+  }
+  const commercialRows = commercials.map((commercial) => {
+    const createdMerchants = merchants.filter((merchant) => Number(merchant.onboarded_by?.id) === Number(commercial.id));
+    const createdInPeriod = createdMerchants.filter((merchant) => {
+      const createdAt = new Date(merchant.created_at);
+      return createdAt >= periodStart && createdAt <= periodEnd;
+    });
+    const lastCreatedAt = createdMerchants.reduce((latest, merchant) => {
+      const createdAt = new Date(merchant.created_at);
+      return !latest || createdAt > latest ? createdAt : latest;
+    }, null);
+    return {
+      ...commercial,
+      createdInPeriod: createdInPeriod.length,
+      usedStands: createdMerchants.reduce((total, merchant) => total + (merchant.stands?.length || 0), 0),
+      availableStands: Number(commercial.stands_count ?? commercial.stands?.length ?? 0),
+      lastCreatedAt,
+    };
+  }).sort((first, second) => second.createdInPeriod - first.createdInPeriod || first.name.localeCompare(second.name, "fr"));
+  const normalizedCommercialSearch = normalizeForSearch(commercialSearch);
+  const filteredCommercialRows = commercialRows.filter((commercial) => {
+    const statusLabel = !commercial.is_active ? "inactif désactivé" : commercial.onboarding_pending ? "activation en attente" : "actif";
+    const isStatusMatch = commercialStatusFilter === "all"
+      || (commercialStatusFilter === "pending" && commercial.is_active && commercial.onboarding_pending)
+      || (commercialStatusFilter === "active" && commercial.is_active && !commercial.onboarding_pending)
+      || (commercialStatusFilter === "inactive" && !commercial.is_active);
+    if (!isStatusMatch) return false;
+    if (!normalizedCommercialSearch) return true;
+    return [commercial.name, commercial.phone, statusLabel, ...(commercial.stands || []).map((stand) => stand.stand_code)]
+      .some((value) => normalizeForSearch(value).includes(normalizedCommercialSearch));
+  });
+  const commercialRowsPerPage = commercialPageSize === "all" ? Math.max(filteredCommercialRows.length, 1) : Number(commercialPageSize);
+  const commercialPageCount = Math.max(1, Math.ceil(filteredCommercialRows.length / commercialRowsPerPage));
+  const visibleCommercialRows = filteredCommercialRows.slice((commercialPage - 1) * commercialRowsPerPage, commercialPage * commercialRowsPerPage);
+  const commercialMerchantCountInPeriod = commercialRows.reduce((total, commercial) => total + commercial.createdInPeriod, 0);
+
+  useEffect(() => {
+    if (standPage > standPageCount) setStandPage(standPageCount);
+  }, [standPage, standPageCount]);
+
+  useEffect(() => {
+    if (merchantPage > merchantPageCount) setMerchantPage(merchantPageCount);
+  }, [merchantPage, merchantPageCount]);
+
+  useEffect(() => {
+    if (commercialPage > commercialPageCount) setCommercialPage(commercialPageCount);
+  }, [commercialPage, commercialPageCount]);
 
   return (
-    <main className="min-h-screen bg-[#F7F7FA] p-4 py-6">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-5">
+    <main className="min-h-screen bg-[#F7F7FA] p-2 py-3 sm:p-4 sm:py-6">
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-3 sm:gap-5">
         {/* Header */}
-        <Card className="flex flex-wrap items-center justify-between gap-4 p-4 sm:p-5">
+        <Card className="flex flex-wrap items-center justify-between gap-2 p-3 sm:gap-4 sm:p-5">
           <div className="flex items-center gap-2">
             <svg className="h-8 w-8 shrink-0" viewBox="0 0 247 247" role="img" aria-label="OneFidel">
               <defs>
@@ -710,7 +1145,7 @@ export function SuperAdminDashboardPage() {
         </Card>
 
         {/* Tabs */}
-        <div className="flex flex-wrap gap-2">
+        <div className="grid grid-cols-2 gap-1 sm:flex sm:flex-wrap sm:gap-2">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const active = activeTab === tab.id;
@@ -722,14 +1157,14 @@ export function SuperAdminDashboardPage() {
                   setNotice("");
                   setError("");
                 }}
-                className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-sm font-semibold transition cursor-pointer ${
+                className={`inline-flex min-w-0 items-center justify-center gap-1 rounded-lg px-1 py-2 text-[10px] font-semibold transition cursor-pointer sm:gap-2 sm:rounded-xl sm:px-4 sm:text-sm ${
                   active
                     ? "bg-[#5B3DF5] text-[#FFFFFF]"
                     : "bg-[#FFFFFF] text-[#171717]/75 border border-[#171717]/10"
                 }`}
               >
-                <Icon className="h-4 w-4" />
-                {tab.label}
+                <Icon className="h-3.5 w-3.5 shrink-0 sm:h-4 sm:w-4 max-[360px]:hidden" />
+                <span className="truncate">{tab.label}</span>
               </button>
             );
           })}
@@ -740,7 +1175,7 @@ export function SuperAdminDashboardPage() {
             {notice}
           </div>
         )}
-        {error && !merchantModalOpen && (
+        {error && !merchantModalOpen && !commercialModalOpen && (
           <div className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-4 py-3 text-sm font-semibold text-[#171717]">
             {error}
           </div>
@@ -749,18 +1184,18 @@ export function SuperAdminDashboardPage() {
         {/* TAB 1: OVERVIEW */}
         {activeTab === "overview" && (
           <div className="flex flex-col gap-3 sm:gap-4">
-            <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+            <div className="flex flex-col justify-between gap-2 sm:flex-row sm:items-center">
               <div>
-                <h2 className="text-lg font-bold text-[#171717]">Vue Globale</h2>
+                <h2 className="text-base font-bold text-[#171717] sm:text-lg">Vue Globale</h2>
                 <p className="mt-1 text-xs text-[#171717]/55">Les indicateurs essentiels de OneFidel.</p>
               </div>
-              <label className="flex items-center gap-2 text-xs font-semibold text-[#171717]/60">
+              <label className="flex w-full items-center justify-between gap-2 text-xs font-semibold text-[#171717]/60 sm:w-auto sm:justify-start">
                 Période
                 <select
                   value={overviewPeriod}
                   disabled={overviewLoading}
                   onChange={(event) => handleOverviewPeriodChange(event.target.value)}
-                  className="rounded-xl border border-[#171717]/15 bg-white px-3 py-2.5 text-sm font-semibold text-[#171717] outline-none focus:border-[#5B3DF5] disabled:opacity-60"
+                  className="min-w-0 flex-1 rounded-xl border border-[#171717]/15 bg-white px-3 py-2.5 text-sm font-semibold text-[#171717] outline-none focus:border-[#5B3DF5] disabled:opacity-60 sm:flex-none"
                 >
                   {OVERVIEW_PERIODS.map((period) => <option key={period.value} value={period.value}>{period.label}</option>)}
                 </select>
@@ -777,7 +1212,7 @@ export function SuperAdminDashboardPage() {
                     icon={Store}
                     title="Commerçants"
                     value={overview.merchants.total}
-                    detail={`${overviewNumber(overview.merchants.active)} actifs · ${overviewNumber(overview.merchants.inactive + overview.merchants.suspended)} suspendus ou inactifs`}
+                    detail={`${overviewNumber(overview.merchants.active)} actifs · ${overviewNumber(overview.merchants.pending_activation || 0)} en attente · ${overviewNumber(overview.merchants.inactive + overview.merchants.suspended)} suspendus ou inactifs`}
                   />
                   <OverviewMetricCard
                     icon={Users}
@@ -801,7 +1236,7 @@ export function SuperAdminDashboardPage() {
                   />
                 </div>
 
-                <div className="grid gap-3 sm:gap-4 xl:grid-cols-2">
+                <div className="grid gap-2.5 sm:gap-4 xl:grid-cols-2">
                   <Card className="p-3 sm:p-6">
                     <div className="mb-3 sm:mb-4">
                       <h3 className="text-xs font-bold text-[#171717] sm:text-sm">Activité dans le temps</h3>
@@ -811,34 +1246,60 @@ export function SuperAdminDashboardPage() {
                   </Card>
                   <Card className="p-3 sm:p-6">
                     <div className="mb-3 sm:mb-4">
-                      <h3 className="text-xs font-bold text-[#171717] sm:text-sm">Commerçants les plus actifs</h3>
-                      <p className="mt-1 text-[10px] text-[#171717]/50 sm:text-xs">Classement selon les achats de la période choisie</p>
+                      <h3 className="text-xs font-bold text-[#171717] sm:text-sm">Top 5 des commerçants</h3>
+                      <p className="mt-1 text-[10px] text-[#171717]/50 sm:text-xs">Classés par achats sur la période choisie</p>
                     </div>
                     {!overview.top_merchants?.length ? (
                       <p className="py-8 text-center text-sm font-medium text-[#171717]/45">Aucune transaction sur cette période.</p>
                     ) : (
-                      <div className="flex flex-col gap-2.5 sm:gap-4">
+                      <div className="flex flex-col gap-1.5">
                         {overview.top_merchants.map((merchant, index) => {
-                          const maximum = Math.max(1, ...overview.top_merchants.map((item) => item.transactions));
-                          const widthPercent = Math.max(3, (merchant.transactions / maximum) * 100);
+                          const merchantDetails = merchants.find((item) => Number(item.id) === Number(merchant.id));
+                          const initials = merchant.name.split(/\s+/).filter(Boolean).slice(0, 2).map((part) => part[0]).join("").toUpperCase();
+                          const rankTone = index === 0
+                            ? "bg-amber-100 text-amber-700"
+                            : index === 1
+                              ? "bg-slate-100 text-slate-600"
+                              : index === 2
+                                ? "bg-orange-100 text-orange-700"
+                                : "bg-[#171717]/5 text-[#171717]/55";
                           return (
-                            <div key={merchant.id} className={index >= 3 ? "hidden sm:block" : ""}>
-                              <div className="mb-1 flex items-center justify-between gap-3">
-                                <div className="min-w-0">
-                                  <p className="truncate text-xs font-bold text-[#171717]">{index + 1}. {merchant.name}</p>
-                                  {merchant.city && <p className="mt-0.5 truncate text-[10px] text-[#171717]/50">{merchant.city}</p>}
-                                </div>
-                                <span className="shrink-0 text-xs font-bold text-[#5B3DF5]">{overviewNumber(merchant.transactions)} achats</span>
+                            <article key={merchant.id} className={`${index >= 3 ? "hidden sm:flex " : "flex "}items-center gap-2.5 rounded-xl border border-[#171717]/8 bg-white p-2.5`}>
+                              <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-lg text-[10px] font-extrabold ${rankTone}`}>{index + 1}</span>
+                              <div className="relative flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-[#5B3DF5]/8 text-[10px] font-bold text-[#5B3DF5]">
+                                {initials}
+                                {merchantDetails?.logo_url && <img src={merchantDetails.logo_url} alt="" className="absolute inset-0 h-full w-full bg-white object-contain" onError={(event) => { event.currentTarget.style.display = "none"; }} />}
                               </div>
-                              <div className="h-2 overflow-hidden rounded-full bg-[#171717]/5"><div className="h-full rounded-full bg-[#5B3DF5]" style={{ width: `${widthPercent}%` }} /></div>
-                              <p className="mt-1 text-[10px] font-medium text-[#171717]/45">{overviewNumber(merchant.new_passes)} cartes créées · {overviewNumber(merchant.rewards_redeemed)} récompenses utilisées</p>
-                            </div>
+                              <div className="min-w-0 flex-1">
+                                <p className="truncate text-xs font-bold text-[#171717]">{merchant.name}</p>
+                                <p className="mt-0.5 truncate text-[10px] font-medium text-[#171717]/50">{merchant.city || "Maroc"} · {overviewNumber(merchant.new_passes)} cartes · {overviewNumber(merchant.rewards_redeemed)} récompenses</p>
+                              </div>
+                              <div className="shrink-0 text-right">
+                                <p className="text-sm font-extrabold leading-none text-[#5B3DF5]">{overviewNumber(merchant.transactions)}</p>
+                                <p className="mt-1 text-[9px] font-semibold uppercase tracking-wide text-[#171717]/45">achats</p>
+                              </div>
+                            </article>
                           );
                         })}
                       </div>
                     )}
                   </Card>
                 </div>
+
+                <Card className="p-3 sm:p-5">
+                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <h3 className="text-xs font-bold text-[#171717] sm:text-sm">Répartition des commerces par commercial</h3>
+                      <p className="mt-1 text-[10px] text-[#171717]/50 sm:text-xs">Commerces créés sur la période sélectionnée</p>
+                    </div>
+                    <span className="rounded-full bg-[#5B3DF5]/10 px-2.5 py-1 text-[10px] font-bold text-[#5B3DF5] sm:text-xs">{overviewNumber(commercialMerchantCountInPeriod)} commerces</span>
+                  </div>
+                  {commercialRows.length === 0 ? (
+                    <p className="rounded-lg bg-[#F7F7FA] px-3 py-4 text-center text-xs font-medium text-[#171717]/50">Aucun compte commercial enregistré.</p>
+                  ) : (
+                    <TeamDistributionChart rows={commercialRows} total={commercialMerchantCountInPeriod} />
+                  )}
+                </Card>
               </>
             )}
           </div>
@@ -846,15 +1307,28 @@ export function SuperAdminDashboardPage() {
 
         {/* TAB 2: STAND POOL */}
         {activeTab === "stands" && (
-          <div className="flex flex-col gap-4">
-            <Card>
+          <div className="flex flex-col gap-3 sm:gap-4">
+            <Card className="p-3 sm:p-6">
               <div className="mb-3">
-                <h2 className="text-base font-bold text-[#171717]">Pool des Stands</h2>
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-[#171717] sm:text-base">Pool des Stands</h2>
+                  <span className="rounded-full bg-[#5B3DF5]/10 px-2 py-0.5 text-xs font-bold text-[#5B3DF5]">{filteredStands.length}</span>
+                </div>
                 <p className="mt-1 text-xs text-[#171717]/55">
                   Téléchargez la fiche PDF de chaque stand pour l’imprimer.
                 </p>
               </div>
-              <div className="overflow-x-auto">
+              <ListSearchControls
+                searchValue={standSearch}
+                onSearchChange={(value) => { setStandSearch(value); setStandPage(1); }}
+                placeholder="Rechercher par code, statut ou commerçant..."
+                pageSize={standPageSize}
+                onPageSizeChange={(value) => { setStandPageSize(value); setStandPage(1); }}
+                              filterLabel="Disponibilité"
+                filterValue={standAvailabilityFilter}
+                onFilterChange={(value) => { setStandAvailabilityFilter(value); setStandPage(1); }}
+                filterOptions={[["all", "Tous les stands"], ["free", "Libres"], ["not_free", "Non libres"]]}/>
+              <div className="hidden overflow-x-auto md:block">
                 <table className="w-full text-left text-sm">
                   <thead>
                     <tr className="border-b border-[#171717]/10 text-xs text-[#171717]/60">
@@ -866,16 +1340,18 @@ export function SuperAdminDashboardPage() {
                     </tr>
                   </thead>
                   <tbody>
-                    {stands.map((stand) => (
+                    {visibleStands.length === 0 ? (
+                      <tr><td colSpan={5} className="py-8 text-center text-sm text-[#171717]/50">Aucun stand trouvé.</td></tr>
+                    ) : visibleStands.map((stand) => (
                       <tr key={stand.id} className="border-b border-[#171717]/5">
                         <td className="py-3 pr-4 font-bold text-[#171717]">{stand.stand_code}</td>
                         <td className="py-3 pr-4">
-                          <Badge variant={stand.status === "assigned" ? "purple" : "green"}>
-                            {stand.status}
+                          <Badge variant={stand.status === "assigned" ? "purple" : stand.allocated_to_user_id ? "yellow" : "green"}>
+                            {stand.allocated_to_user_id ? "commercial" : stand.status}
                           </Badge>
                         </td>
                         <td className="py-3 pr-4 text-xs font-semibold">
-                          {stand.assigned_merchant?.name || "—"}
+                          {stand.assigned_merchant?.name || (stand.allocated_to?.name ? `Commercial : ${stand.allocated_to.name}` : "—")}
                         </td>
                         <td className="py-3 pr-4">
                           <Button
@@ -915,6 +1391,8 @@ export function SuperAdminDashboardPage() {
                               >
                                 Libérer
                               </Button>
+                            ) : stand.allocated_to_user_id ? (
+                              <span className="text-xs font-semibold text-amber-700">Attribué à {stand.allocated_to?.name || "un commercial"}</span>
                             ) : (
                               <div className="flex items-center gap-2">
                                 <select
@@ -947,13 +1425,181 @@ export function SuperAdminDashboardPage() {
                   </tbody>
                 </table>
               </div>
+              <div className="flex flex-col gap-2 md:hidden">
+                {visibleStands.length === 0 ? (
+                  <p className="rounded-xl bg-[#F7F7FA] px-3 py-8 text-center text-sm text-[#171717]/50">Aucun stand trouvé.</p>
+                ) : visibleStands.map((stand) => (
+                  <article key={`mobile-${stand.id}`} className="rounded-xl border border-[#171717]/10 bg-[#F7F7FA] p-3">
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#171717]">{stand.stand_code}</p>
+                        <p className="mt-1 truncate text-xs font-medium text-[#171717]/60">{stand.assigned_merchant?.name || (stand.allocated_to?.name ? `Réservé à ${stand.allocated_to.name}` : "Aucun commerçant attribué")}</p>
+                      </div>
+                      <Badge
+                        variant={stand.status === "assigned" ? "purple" : stand.allocated_to_user_id ? "yellow" : stand.status === "available" ? "green" : "neutral"}
+                        className="shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
+                      >
+                        {stand.allocated_to_user_id ? "commercial" : stand.status}
+                      </Badge>
+                    </div>
+                    <div className="mt-3 flex items-center gap-2">
+                      <Button
+                        variant="outline"
+                        className="h-10 w-10 shrink-0 p-0 border-[#5B3DF5]/25 bg-[#5B3DF5]/5 text-[#5B3DF5] hover:bg-[#5B3DF5]/10"
+                        title="Copier le lien du stand"
+                        aria-label={`Copier le lien du stand ${stand.stand_code}`}
+                        onClick={() => handleCopyStandLink(stand.stand_code)}
+                      >
+                        <Copy className="h-5 w-5" strokeWidth={2.5} />
+                      </Button>
+                      <Button
+                        variant="outline"
+                        className="h-10 w-10 shrink-0 p-0 border-[#5B3DF5]/25 bg-[#5B3DF5]/5 text-[#5B3DF5] hover:bg-[#5B3DF5]/10"
+                        title="Télécharger le PDF de ce stand"
+                        aria-label={`Télécharger le PDF du stand ${stand.stand_code}`}
+                        disabled={downloadingStandId === stand.id}
+                        onClick={() => handleDownloadStandPdf(stand)}
+                      >
+                        <Download className={downloadingStandId === stand.id ? "h-5 w-5 animate-pulse text-[#5B3DF5]" : "h-5 w-5 text-[#5B3DF5]"} />
+                      </Button>
+                      {stand.status === "assigned" && (
+                        <Button variant="outline" className="h-10 flex-1 px-3 py-2 text-xs" onClick={() => requestUnassignConfirmation(stand)}>
+                          Libérer
+                        </Button>
+                      )}
+                    </div>
+                    {stand.status !== "assigned" && !stand.allocated_to_user_id && (
+                      <div className="mt-2 flex min-w-0 gap-2">
+                        <select
+                          className="min-w-0 flex-1 rounded-xl border border-[#171717]/15 bg-white px-2 py-2 text-xs text-[#171717]"
+                          value={assignMap[stand.id] || ""}
+                          onChange={(event) => setAssignMap({ ...assignMap, [stand.id]: event.target.value })}
+                        >
+                          <option value="">Choisir commerçant...</option>
+                          {activeMerchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}
+                        </select>
+                        <Button
+                          variant="accent"
+                          className="h-10 shrink-0 px-3 py-2 text-xs"
+                          disabled={!assignMap[stand.id]}
+                          onClick={() => handleAssignStand(stand.id)}
+                        >
+                          Attribuer
+                        </Button>
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+              <ListPagination total={filteredStands.length} page={standPage} pageSize={standPageSize} onPageChange={setStandPage} />
             </Card>
           </div>
         )}
 
+        {/* TAB: FIELD TEAM */}
+        {activeTab === "commercials" && (
+          <>
+            {commercialModalOpen && (
+              <div
+                className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#171717]/50 p-4 sm:items-center"
+                onMouseDown={(event) => {
+                  if (event.target === event.currentTarget && !commercialSubmitting) {
+                    setCommercialModalOpen(false);
+                    setError("");
+                  }
+                }}
+              >
+                <div role="dialog" aria-modal="true" aria-labelledby="commercial-form-title" className="w-full max-w-xl">
+                  <Card className="max-h-[calc(100vh-1.5rem)] overflow-y-auto p-4 sm:max-h-[calc(100vh-2rem)] sm:p-6">
+                    {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>}
+                    <div className="mb-4 flex items-center justify-between gap-3">
+                      <div><h2 id="commercial-form-title" className="text-base font-bold text-[#171717]">Créer un compte commercial</h2><p className="mt-1 text-xs text-[#171717]/55">Après la création, partagez-lui son lien d’activation.</p></div>
+                      <button type="button" title="Fermer" aria-label="Fermer" disabled={commercialSubmitting} onClick={() => { setCommercialModalOpen(false); setError(""); }} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#171717]/15 text-[#171717]/60 hover:bg-[#F7F7FA] disabled:opacity-50"><X className="h-4 w-4"/></button>
+                    </div>
+                    <form onSubmit={handleCreateCommercial} className="flex flex-col gap-3">
+                      <Input label="Nom complet *" value={commercialForm.name} onChange={(event) => setCommercialForm({ ...commercialForm, name: event.target.value })} required maxLength={150} />
+                      {availableStands.length === 0 ? (
+                        <p className="rounded-xl bg-[#F7F7FA] p-3 text-xs text-[#171717]/55">Aucun stand libre dans le pool.</p>
+                      ) : (
+                        <StandMultiSelect
+                          stands={availableStands}
+                          selectedIds={commercialForm.stand_ids}
+                          onChange={(standIds) => setCommercialForm({ ...commercialForm, stand_ids: standIds })}
+                        />
+                      )}
+                      <Input type="number" min="0" max="100" label="Créer aussi des stands neufs" value={commercialForm.new_stand_count} onChange={(event) => setCommercialForm({ ...commercialForm, new_stand_count: event.target.value })} />
+                      <p className="text-xs font-semibold text-[#5B3DF5]">Total attribué : {commercialForm.stand_ids.length + Number(commercialForm.new_stand_count || 0)} stand(s)</p>
+                      <p className="text-xs leading-relaxed text-[#171717]/55">Chaque stand autorise la création d’un seul compte commerçant. Le commercial choisira son numéro et son mot de passe après réception du lien.</p>
+                      <Button type="submit" variant="primary" loading={commercialSubmitting} disabled={commercialForm.stand_ids.length + Number(commercialForm.new_stand_count || 0) < 1}><Plus className="h-4 w-4"/>Créer le compte et attribuer les stands</Button>
+                    </form>
+                  </Card>
+                </div>
+              </div>
+            )}
+            <Card className="p-3 sm:p-5">
+              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                <div className="flex items-center gap-2"><div><h2 className="text-sm font-bold text-[#171717] sm:text-base">Équipe terrain</h2><p className="mt-1 text-xs text-[#171717]/55">Comptes commerciaux et stands qui leur restent.</p></div><span className="rounded-full bg-[#5B3DF5]/10 px-2 py-0.5 text-xs font-bold text-[#5B3DF5]">{filteredCommercialRows.length}</span></div>
+                <Button type="button" variant="primary" className="w-full sm:w-auto" onClick={() => { setCommercialForm({ name: "", stand_ids: [], new_stand_count: "0" }); setError(""); setCommercialModalOpen(true); }}><Plus className="h-4 w-4"/>Ajouter un commercial</Button>
+              </div>
+              <ListSearchControls
+                searchValue={commercialSearch}
+                onSearchChange={(value) => { setCommercialSearch(value); setCommercialPage(1); }}
+                placeholder="Rechercher par nom, téléphone ou stand..."
+                pageSize={commercialPageSize}
+                onPageSizeChange={(value) => { setCommercialPageSize(value); setCommercialPage(1); }}
+                filterLabel="Statut du compte"
+                filterValue={commercialStatusFilter}
+                onFilterChange={(value) => { setCommercialStatusFilter(value); setCommercialPage(1); }}
+                filterOptions={[["all", "Tous les commerciaux"], ["active", "Actifs"], ["pending", "Activation en attente"], ["inactive", "Désactivés"]]}
+              />
+              {commercials.length === 0 ? (
+                <p className="rounded-xl bg-[#F7F7FA] px-3 py-8 text-center text-sm text-[#171717]/50">Aucun commercial enregistré.</p>
+              ) : filteredCommercialRows.length === 0 ? (
+                <p className="rounded-xl bg-[#F7F7FA] px-3 py-8 text-center text-sm text-[#171717]/50">Aucun commercial ne correspond aux filtres.</p>
+              ) : (
+                <>
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {visibleCommercialRows.map((commercial) => <article key={commercial.id} className="rounded-xl border border-[#171717]/10 p-3">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <div>
+                          <h3 className="text-sm font-bold text-[#171717]">{commercial.name}</h3>
+                          <p className="mt-0.5 text-xs text-[#171717]/55">{!commercial.is_active ? "Compte désactivé" : commercial.onboarding_pending ? "Activation du compte en attente" : commercial.phone || "Compte activé"}</p>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${!commercial.is_active ? "bg-[#171717]/5 text-[#171717]/55" : commercial.onboarding_pending ? "bg-amber-100 text-amber-700" : "bg-[#19C37D]/10 text-[#15803D]"}`}>
+                            {!commercial.is_active ? "Désactivé" : commercial.onboarding_pending ? "En attente" : "Actif"}
+                          </span>
+                          <span className="rounded-full bg-[#5B3DF5]/10 px-2.5 py-1 text-xs font-bold text-[#5B3DF5]">{commercial.stands_count} stand(s) restants</span>
+                        </div>
+                      </div>
+                      <p className="mt-2 text-xs font-semibold text-[#171717]/60">{commercial.merchants_created_count || 0} commerce(s) enregistré(s)</p>
+                      <div className="mt-2 flex flex-wrap gap-1.5">{commercial.stands.map((stand) => <span key={stand.id} className="rounded-lg bg-[#F7F7FA] px-2 py-1 text-xs font-semibold text-[#171717]/70">{stand.stand_code}</span>)}{commercial.stands.length === 0 && <span className="text-xs text-[#171717]/50">Plus aucun stand disponible</span>}</div>
+                      {commercial.activation_url && <div className="mt-3 flex gap-2"><Button type="button" variant="outline" className="h-9 flex-1 px-2 text-xs" onClick={() => handleCopyActivation(commercial.activation_url)}><Copy className="h-3.5 w-3.5"/>Copier le lien</Button><Button type="button" variant="accent" className="h-9 flex-1 px-2 text-xs" onClick={() => handleShareActivation(commercial.activation_url)}><Share2 className="h-3.5 w-3.5"/>Partager</Button></div>}
+                      {commercial.is_active && commercial.onboarding_pending && commercial.activation_expired && <Button type="button" variant="outline" className="mt-2 h-9 w-full px-2 text-xs" loading={renewingCommercialId === commercial.id} onClick={() => renewCommercialActivation(commercial)}>Régénérer le lien (7 jours)</Button>}
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className={`mt-3 h-9 w-full px-2 text-xs ${commercial.is_active ? "border-red-200 text-red-600 hover:bg-red-50" : "border-[#19C37D]/25 text-[#15803D] hover:bg-[#19C37D]/5"}`}
+                      loading={togglingCommercialId === commercial.id}
+
+                      onClick={() => handleToggleCommercialStatus(commercial)}
+                    >
+                      {commercial.is_active ? <PowerOff className="h-3.5 w-3.5" /> : <Power className="h-3.5 w-3.5" />}
+                      {commercial.is_active ? "Désactiver le compte" : "Activer le compte"}
+                    </Button>
+                    </article>)}
+
+                  </div>
+                  <ListPagination total={filteredCommercialRows.length} page={commercialPage} pageSize={commercialPageSize} onPageChange={setCommercialPage} />
+                </>
+              )}
+            </Card>
+          </>
+        )}
+
         {/* TAB 3: MERCHANTS */}
         {activeTab === "merchants" && (
-          <div className="grid gap-4 lg:grid-cols-5">
+          <div className="grid grid-cols-1 gap-3 sm:gap-4 lg:grid-cols-5">
             {merchantModalOpen && (
               <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#171717]/50 p-4 sm:items-center">
                 <div
@@ -962,7 +1608,7 @@ export function SuperAdminDashboardPage() {
                   aria-labelledby="merchant-form-title"
                   className="w-full max-w-2xl"
                 >
-                  <Card className="max-h-[calc(100vh-2rem)] overflow-y-auto p-6">
+                  <Card className="max-h-[calc(100vh-1.5rem)] overflow-y-auto p-4 sm:max-h-[calc(100vh-2rem)] sm:p-6">
                     {error && (
                       <div className="mb-4 rounded-xl border border-[#171717]/15 bg-[#F7F7FA] px-4 py-3 text-sm font-semibold text-[#171717]">
                         {error}
@@ -972,7 +1618,7 @@ export function SuperAdminDashboardPage() {
                       <h2 id="merchant-form-title" className="text-base font-bold text-[#171717]">
                   {editingMerchant
                     ? `Modifier : ${editingMerchant.name}`
-                    : "Onboarding Done-For-You (300 DH)"}
+                    : "Onboarding Done-For-You"}
                 </h2>
                       <button
                         type="button"
@@ -991,29 +1637,16 @@ export function SuperAdminDashboardPage() {
                   onChange={(e) => setMerchantForm({ ...merchantForm, name: e.target.value })}
                   required
                 />
-                <div className="grid grid-cols-2 gap-2">
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-semibold text-[#171717]">Catégorie</label>
-                    <select
-                      className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-3 py-2.5 text-sm"
-                      value={merchantForm.category}
-                      onChange={(e) =>
-                        setMerchantForm({ ...merchantForm, category: e.target.value })
-                      }
-                    >
-                      <option value="cafe">Café</option>
-                      <option value="barbershop">Barbershop</option>
-                      <option value="beauty_salon">Beauty Salon</option>
-                      <option value="restaurant">Restaurant</option>
-                      <option value="clothing">Clothing Store</option>
-                      <option value="supermarket">Supermarket</option>
-                      <option value="car_wash">Lavage Auto</option>
-                    </select>
-                  </div>
-                  <Input
-                    label="Ville"
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  <MerchantCategoryCombobox
+                    id="admin-merchant-category"
+                    label="Catégorie *"
+                    value={merchantForm.category}
+                    onChange={(category) => setMerchantForm({ ...merchantForm, category })}
+                  />
+                  <CityCombobox
                     value={merchantForm.city}
-                    onChange={(e) => setMerchantForm({ ...merchantForm, city: e.target.value })}
+                    onChange={(city) => setMerchantForm({ ...merchantForm, city })}
                   />
                 </div>
                 <Input
@@ -1024,19 +1657,29 @@ export function SuperAdminDashboardPage() {
                     setMerchantForm({ ...merchantForm, google_review_url: e.target.value })
                   }
                 />
-                {!editingMerchant && (
-                  <div className="flex flex-col gap-1.5">
-                    <label className="text-sm font-semibold text-[#171717]">
-                      Logo du commerce (optionnel)
-                    </label>
-                    <input
-                      type="file"
-                      accept="image/*"
-                      onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
-                      className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-3 py-2 text-xs text-[#171717]"
-                    />
-                  </div>
-                )}
+                <div className="flex flex-col gap-1.5">
+                  {editingMerchant && (
+                    <div className="flex items-center gap-3 rounded-xl border border-[#171717]/10 bg-[#F7F7FA] p-3">
+                      {editingMerchant.logo_url ? (
+                        <img src={editingMerchant.logo_url} alt={`Logo actuel de ${editingMerchant.name}`} className="h-14 w-14 rounded-lg border border-[#171717]/10 bg-white object-contain p-1" onError={(event) => { event.currentTarget.style.display = "none"; }} />
+                      ) : (
+                        <div className="flex h-14 w-14 items-center justify-center rounded-lg bg-white text-[10px] text-[#171717]/45">Aucun logo</div>
+                      )}
+                      <p className="text-xs font-medium text-[#171717]/60">Logo actuel</p>
+                    </div>
+                  )}
+                  <label className="text-sm font-semibold text-[#171717]">
+                    {editingMerchant ? "Remplacer le logo (optionnel)" : "Logo du commerce (optionnel)"}
+                  </label>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    onChange={(e) => setLogoFile(e.target.files?.[0] || null)}
+                    className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-3 py-2 text-xs text-[#171717]"
+                  />
+                  {editingMerchant && <p className="text-xs text-[#171717]/50">Laissez vide pour garder le logo actuel.</p>}
+                  {logoFile && <p className="truncate text-xs text-[#5B3DF5]">Nouveau fichier : {logoFile.name}</p>}
+                </div>
                 {!editingMerchant && (
                   <>
                     <fieldset className="flex flex-col gap-2">
@@ -1204,104 +1847,134 @@ export function SuperAdminDashboardPage() {
               </div>
             )}
 
-            <Card className="lg:col-span-5">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 className="text-base font-bold text-[#171717]">Commerçants inscrits</h2>
-                <Button variant="primary" onClick={openNewMerchant}>
+            <Card className="p-3 sm:p-6 lg:col-span-5">
+              <div className="mb-3 flex flex-col items-stretch justify-between gap-2 sm:mb-4 sm:flex-row sm:items-center sm:gap-3">
+                <div className="flex items-center gap-2">
+                  <h2 className="text-sm font-bold text-[#171717] sm:text-base">Commerçants inscrits</h2>
+                  <span className="rounded-full bg-[#5B3DF5]/10 px-2 py-0.5 text-xs font-bold text-[#5B3DF5]">{filteredMerchants.length}</span>
+                </div>
+                <Button variant="primary" className="w-full py-2 sm:w-auto sm:py-2.5" onClick={openNewMerchant}>
                   <Plus className="h-4 w-4" />
                   Ajouter commerçant
                 </Button>
               </div>
-              <div className="flex flex-col gap-3">
-                {merchants.map((m) => (
+              <ListSearchControls
+                searchValue={merchantSearch}
+                onSearchChange={(value) => { setMerchantSearch(value); setMerchantPage(1); }}
+                placeholder="Rechercher par nom, ville, catégorie ou propriétaire..."
+                pageSize={merchantPageSize}
+                onPageSizeChange={(value) => { setMerchantPageSize(value); setMerchantPage(1); }}
+                filterLabel="Statut"
+                filterValue={merchantStatusFilter}
+                onFilterChange={(value) => { setMerchantStatusFilter(value); setMerchantPage(1); }}
+                filterOptions={[["all", "Tous les commerçants"], ["active", "Actifs"], ["pending_activation", "En attente"], ["inactive_suspended", "Inactifs"]]}
+              />
+              <div className="flex flex-col gap-2 sm:gap-3">
+                {visibleMerchants.length === 0 ? (
+                  <p className="rounded-xl bg-[#F7F7FA] px-3 py-8 text-center text-sm text-[#171717]/50">Aucun commerçant trouvé.</p>
+                ) : visibleMerchants.map((m) => (
                   <div
                     key={m.id}
-                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#F7F7FA] p-4"
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#F7F7FA] p-3 sm:gap-3 sm:p-4"
                   >
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <h3 className="text-sm font-bold text-[#171717]">{m.name}</h3>
-                        <Badge variant={m.status === "active" ? "green" : "neutral"}>
-                          {m.status}
-                        </Badge>
-                        {m.loyalty_program && (
-                          <Badge variant="purple">{m.loyalty_program.mode}</Badge>
+                    <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
+                      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-lg bg-transparent sm:h-16 sm:w-16 sm:rounded-xl">
+                        {m.logo_url ? (
+                          <img
+                            src={m.logo_url}
+                            alt={`Logo ${m.name}`}
+                            className="h-full w-full object-contain mix-blend-multiply"
+                          />
+                        ) : (
+                          <Store className="h-5 w-5 text-[#5B3DF5]/65" />
                         )}
                       </div>
-                      <p className="mt-1 text-xs text-[#171717]/65">
+                      <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <h3 className="text-xs font-bold text-[#171717] sm:text-sm">{m.name}</h3>
+                        <Badge variant={m.status === "active" ? "green" : m.status === "pending_activation" ? "yellow" : "neutral"} className="px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs">
+                          {m.status === "pending_activation" ? "activation en attente" : m.status}
+                        </Badge>
+                        {m.loyalty_program && (
+                          <Badge variant="purple" className="px-2 py-0.5 text-[10px] sm:px-3 sm:py-1 sm:text-xs">{m.loyalty_program.mode}</Badge>
+                        )}
+                      </div>
+                      <p className="mt-1 break-words text-[10px] leading-4 text-[#171717]/65 sm:text-xs">
                         {m.category} {m.city ? `• ${m.city}` : ""} • Propriétaire:{" "}
-                        {m.owner?.name || "—"} • Stands:{" "}
+                        {m.owner?.name || "—"}{m.onboarded_by?.role === "COMMERCIAL" ? ` • Commercial : ${m.onboarded_by.name}` : ""} • Stands:{" "}
                         {m.stands?.length > 0
                           ? m.stands.map((s) => s.stand_code).join(", ")
                           : "Aucun"}
                       </p>
-                      <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs font-semibold text-[#171717]/65">
+                      <div className="mt-1.5 flex flex-wrap gap-x-2 gap-y-1 text-[10px] font-semibold text-[#171717]/65 sm:mt-2 sm:gap-x-4 sm:text-xs">
                         <span>{m.staff_count ?? 0} caissier(s)</span>
                         <span>{m.customers_count ?? 0} client(s)</span>
                         <span>{m.transactions_count ?? 0} opération(s)</span>
                       </div>
+                      </div>
                     </div>
-                    <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex w-full flex-wrap items-center justify-end gap-1.5 sm:w-auto sm:gap-2">
                       <Button
                         variant="outline"
-                        className="h-11 w-11 p-0"
+                        className="h-10 w-10 p-0 sm:h-11 sm:w-11"
                         title="Voir les détails"
                         aria-label={"Voir les détails de " + m.name}
                         onClick={() => openMerchantDetails(m)}
                       >
-                        <Eye className="h-5 w-5" />
+                        <Eye className="h-4 w-4 sm:h-5 sm:w-5" />
                       </Button>
                       {m.owner?.activation_url && (
                         <>
                           <Button
                             variant="outline"
-                            className="h-11 w-11 p-0"
+                            className="h-10 w-10 p-0 sm:h-11 sm:w-11"
                             title={copiedActivation ? "Lien copié" : "Copier le lien d'activation"}
                             aria-label="Copier le lien d'activation"
                             onClick={() => handleCopyActivation(m.owner.activation_url)}
                           >
                             {copiedActivation ? (
-                              <Check className="h-6 w-6 text-[#19C37D]" />
+                              <Check className="h-5 w-5 sm:h-6 sm:w-6 text-[#19C37D]" />
                             ) : (
-                              <Copy className="h-6 w-6" />
+                              <Copy className="h-5 w-5 sm:h-6 sm:w-6" />
                             )}
                           </Button>
                           <Button
                             variant="accent"
-                            className="h-11 w-11 p-0"
+                            className="h-10 w-10 p-0 sm:h-11 sm:w-11"
                             title="Partager le lien d'activation"
                             aria-label="Partager le lien d'activation"
                             onClick={() => handleShareActivation(m.owner.activation_url)}
                           >
-                            <Share2 className="h-6 w-6" />
+                            <Share2 className="h-5 w-5 sm:h-6 sm:w-6" />
                           </Button>
                         </>
                       )}
                       <Button
                         variant="secondary"
-                        className="h-11 w-11 p-0"
+                        className="h-10 w-10 p-0 sm:h-11 sm:w-11"
                         title="Modifier le commerçant"
                         aria-label="Modifier le commerçant"
                         onClick={() => openEditMerchant(m)}
                       >
-                        <Pencil className="h-6 w-6" />
+                        <Pencil className="h-5 w-5 sm:h-6 sm:w-6" />
                       </Button>
                       <Button
                         variant="outline"
                         className="h-11 w-11 p-0"
-                        title={m.status === "active" ? "Désactiver le commerçant" : "Activer le commerçant"}
-                        aria-label={m.status === "active" ? "Désactiver le commerçant" : "Activer le commerçant"}
+                        title={m.status === "pending_activation" ? "En attente de l’activation par le propriétaire" : m.status === "active" ? "Désactiver le commerçant" : "Activer le commerçant"}
+                        aria-label={m.status === "pending_activation" ? "Activation en attente" : m.status === "active" ? "Désactiver le commerçant" : "Activer le commerçant"}
+                        disabled={m.status === "pending_activation"}
                         onClick={() => handleToggleMerchantStatus(m)}
                       >
                         {m.status === "active" ? (
-                          <PowerOff className="h-6 w-6" />
+                          <PowerOff className="h-5 w-5 sm:h-6 sm:w-6" />
                         ) : (
-                          <Power className="h-6 w-6" />
+                          <Power className="h-5 w-5 sm:h-6 sm:w-6" />
                         )}
                       </Button>
                       <button
                         onClick={() => requestDeleteConfirmation(m)}
-                        className="text-[#171717]/50 hover:text-[#171717] cursor-pointer"
+                        className="cursor-pointer rounded-lg p-2 text-[#171717]/50 transition hover:bg-white hover:text-[#171717]"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1309,6 +1982,7 @@ export function SuperAdminDashboardPage() {
                   </div>
                 ))}
               </div>
+              <ListPagination total={filteredMerchants.length} page={merchantPage} pageSize={merchantPageSize} onPageChange={setMerchantPage} />
             </Card>
           </div>
         )}
@@ -1343,8 +2017,8 @@ export function SuperAdminDashboardPage() {
                       <h2 id="merchant-details-title" className="text-lg font-bold text-[#171717]">
                         {merchantDetails.name}
                       </h2>
-                      <Badge variant={merchantDetails.status === "active" ? "green" : "neutral"}>
-                        {merchantDetails.status}
+                      <Badge variant={merchantDetails.status === "active" ? "green" : merchantDetails.status === "pending_activation" ? "yellow" : "neutral"}>
+                        {merchantDetails.status === "pending_activation" ? "activation en attente" : merchantDetails.status}
                       </Badge>
                     </div>
                     <p className="mt-1 text-xs text-[#171717]/60">

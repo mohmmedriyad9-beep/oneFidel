@@ -20,7 +20,7 @@ class MerchantController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Merchant::with(['loyaltyProgram', 'stands', 'owner'])
+        $query = Merchant::with(['loyaltyProgram', 'stands', 'owner', 'onboardedBy'])
             ->withCount([
                 'users as staff_count' => fn ($query) => $query->where('role', \App\Models\User::ROLE_MERCHANT_STAFF),
                 'loyaltyPasses as customers_count',
@@ -55,7 +55,7 @@ class MerchantController extends Controller
 
     public function show(Merchant $merchant): MerchantResource
     {
-        $merchant->load(['loyaltyProgram', 'stands', 'owner', 'staff'])
+        $merchant->load(['loyaltyProgram', 'stands', 'owner', 'staff', 'onboardedBy'])
             ->loadCount([
                 'users as staff_count' => fn ($query) => $query->where('role', \App\Models\User::ROLE_MERCHANT_STAFF),
                 'loyaltyPasses as customers_count',
@@ -74,7 +74,8 @@ class MerchantController extends Controller
             merchant: $merchant,
             data: $request->validated(),
             actor: $request->user(),
-            ipAddress: $request->ip()
+            ipAddress: $request->ip(),
+            logo: $request->file('logo')
         );
 
         return new MerchantResource($updated);

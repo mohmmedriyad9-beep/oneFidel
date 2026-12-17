@@ -40,6 +40,7 @@ class UpdateMerchantRequest extends FormRequest
             'address' => ['sometimes', 'nullable', 'string', 'max:255'],
             'city' => ['sometimes', 'nullable', 'string', 'max:100'],
             'google_review_url' => ['sometimes', 'nullable', 'url', 'max:500'],
+            'logo' => ['sometimes', 'nullable', 'image', 'max:2048'],
             'latitude' => ['sometimes', 'nullable', 'numeric', 'between:-90,90'],
             'longitude' => ['sometimes', 'nullable', 'numeric', 'between:-180,180'],
             'geofence_message' => ['sometimes', 'nullable', 'string', 'max:255'],

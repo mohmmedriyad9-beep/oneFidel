@@ -185,6 +185,7 @@ class AnalyticsService
                 'active' => Merchant::where('status', Merchant::STATUS_ACTIVE)->count(),
                 'inactive' => Merchant::where('status', Merchant::STATUS_INACTIVE)->count(),
                 'suspended' => Merchant::where('status', Merchant::STATUS_SUSPENDED)->count(),
+                'pending_activation' => Merchant::where('status', Merchant::STATUS_PENDING_ACTIVATION)->count(),
             ],
             'clients' => [
                 'total' => Customer::count(),
