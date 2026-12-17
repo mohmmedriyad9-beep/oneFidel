@@ -1,0 +1,706 @@
+/* ==========================================================================
+   OneFidel — C15 Join Merchant Page Styling
+   Pixel-Perfect replica of the official OneFidel mobile design mockup
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. Screen & Card Base
+   -------------------------------------------------------------------------- */
+
+.c15-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background-color: #F8F9FD;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color: #111827;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.c15-card {
+  width: 100%;
+  max-width: 412px;
+  background-color: #FFFFFF;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 18px 16px;
+  box-sizing: border-box;
+  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.04);
+}
+
+.c15-card-center {
+  justify-content: center;
+  align-items: center;
+  min-height: 100vh;
+}
+
+/* --------------------------------------------------------------------------
+   2. Header with Centered Large Logo
+   -------------------------------------------------------------------------- */
+
+.c15-header {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  padding: 4px 0 12px;
+  width: 100%;
+}
+
+.c15-brand-link {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  text-decoration: none;
+  outline: none;
+}
+
+.c15-brand-logo {
+  width: 200px;
+  max-width: 80%;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+/* --------------------------------------------------------------------------
+   3. Main Content
+   -------------------------------------------------------------------------- */
+
+.c15-main-content {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: 100%;
+}
+
+/* --------------------------------------------------------------------------
+   4. Merchant Card
+   -------------------------------------------------------------------------- */
+
+.c15-merchant-card {
+  background: #FFFFFF;
+  border: 1px solid #EEF2F6;
+  border-radius: 18px;
+  padding: 12px 14px;
+  box-shadow: 0 4px 18px rgba(0, 0, 0, 0.025);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.c15-merchant-top-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  position: relative;
+}
+
+.c15-merchant-badge-logo {
+  flex-shrink: 0;
+  width: 68px;
+  height: 68px;
+  border-radius: 50%;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 4px 14px rgba(78, 55, 254, 0.08);
+}
+
+.c15-merchant-badge-logo svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.c15-merchant-info-block {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.c15-merchant-title {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #111827;
+  margin: 0 0 1px;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+}
+
+.c15-merchant-meta-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.8rem;
+  font-weight: 600;
+  color: #6B7280;
+}
+
+/* Notice Banner */
+.c15-merchant-notice-banner {
+  background: #F4F6FF;
+  border: 1px solid #E5E9FC;
+  border-radius: 14px;
+  padding: 10px 12px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.c15-notice-star-icon {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: #FFFFFF;
+  border: 1px solid rgba(78, 55, 254, 0.12);
+  box-shadow: 0 2px 5px rgba(78, 55, 254, 0.08);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.c15-notice-text {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: #4E37FE;
+  margin: 0;
+  line-height: 1.35;
+  letter-spacing: -0.01em;
+}
+
+/* --------------------------------------------------------------------------
+   5. Loyalty Program Container (Main Blue Box)
+   -------------------------------------------------------------------------- */
+
+.c15-loyalty-container {
+  background: #F4F6FF;
+  border: 1px solid #E5E9FC;
+  border-radius: 20px;
+  padding: 13px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 11px;
+}
+
+.c15-loyalty-header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.c15-loyalty-header-badge {
+  width: 30px;
+  height: 30px;
+  border-radius: 9px;
+  background: linear-gradient(135deg, #5940FE 0%, #4E37FE 100%);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 3px 8px rgba(78, 55, 254, 0.32);
+  flex-shrink: 0;
+}
+
+.c15-loyalty-header-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #111827;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+/* 2 Metric Cards */
+.c15-loyalty-metrics-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.c15-metric-card {
+  background: #FFFFFF;
+  border: 1px solid #EEF2F6;
+  border-radius: 14px;
+  padding: 8px 10px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.02);
+}
+
+.c15-metric-icon-circle {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  background: #EEF2FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.c15-metric-text-group {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.c15-metric-value {
+  font-size: 1rem;
+  font-weight: 800;
+  color: #4E37FE;
+  line-height: 1.2;
+}
+
+.c15-metric-sublabel {
+  font-size: 0.74rem;
+  color: #6B7280;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Horizontal 7-Dot Stamp Progression Track */
+.c15-progression-track-wrapper {
+  position: relative;
+  padding: 6px 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.c15-track-line {
+  position: absolute;
+  top: 50%;
+  left: 16px;
+  right: 16px;
+  height: 3px;
+  background: #E0E7FF;
+  transform: translateY(-50%);
+  z-index: 1;
+}
+
+.c15-dots-row {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  width: 100%;
+}
+
+.c15-progress-dot {
+  width: 35px;
+  height: 35px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s ease;
+}
+
+.c15-progress-dot.active {
+  background: #00D084;
+  box-shadow: 0 3px 10px rgba(0, 208, 132, 0.35);
+}
+
+.c15-progress-dot.inactive {
+  background: #F0F3FF;
+  border: 1.5px solid #DCE3F8;
+}
+
+/* Reward Card */
+.c15-reward-preview-card {
+  background: #EDFDF5;
+  border: 1.5px solid #BBF7D0;
+  border-radius: 14px;
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.c15-reward-icon-box {
+  width: 38px;
+  height: 38px;
+  border-radius: 10px;
+  background: #D1FAE5;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.c15-reward-icon-box.discount-mode {
+  background: #FEF3C7;
+  color: #D97706;
+}
+
+.c15-discount-badge-symbol {
+  font-size: 1.15rem;
+  font-weight: 800;
+  color: #D97706;
+}
+
+.c15-reward-details {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.c15-reward-title-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.c15-reward-name {
+  font-size: 0.95rem;
+  font-weight: 800;
+  color: #111827;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.c15-reward-badge-tag {
+  font-size: 0.65rem;
+  font-weight: 800;
+  padding: 2px 6px;
+  border-radius: 4px;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.c15-reward-badge-tag.tag-free {
+  background: #D1FAE5;
+  color: #065F46;
+}
+
+.c15-reward-badge-tag.tag-discount {
+  background: #FEF3C7;
+  color: #92400E;
+}
+
+.c15-reward-vector-disc {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  box-shadow: 0 4px 12px rgba(0, 208, 132, 0.15);
+}
+
+.c15-reward-vector-disc.disc-free {
+  background: #FFFFFF;
+  border: 2px solid #A7F3D0;
+}
+
+.c15-reward-vector-disc.disc-discount {
+  background: #FFFFFF;
+  border: 2px solid #FDE68A;
+}
+
+.c15-disc-symbol-percent {
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #D97706;
+}
+
+.c15-reward-rule {
+  font-size: 0.74rem;
+  color: #6B7280;
+  margin: 1px 0 0;
+  font-weight: 500;
+}
+
+/* --------------------------------------------------------------------------
+   6. Comment ça marche ? (Horizontal Steps)
+   -------------------------------------------------------------------------- */
+
+.c15-steps-section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 2px 0 0;
+}
+
+.c15-steps-title {
+  font-size: 1.02rem;
+  font-weight: 800;
+  color: #111827;
+  margin: 0;
+  letter-spacing: -0.01em;
+}
+
+.c15-steps-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  width: 100%;
+}
+
+.c15-step-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  flex: 1;
+  max-width: 80px;
+}
+
+.c15-step-circle-badge {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: #EEF2FF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 6px;
+}
+
+.c15-step-num {
+  position: absolute;
+  top: -2px;
+  left: -2px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: #4E37FE;
+  color: #FFFFFF;
+  font-size: 0.7rem;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 2px 4px rgba(78, 55, 254, 0.3);
+}
+
+.c15-step-icon-inner {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.c15-step-label {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.25;
+}
+
+.c15-step-label strong {
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: #1F2937;
+  white-space: nowrap;
+}
+
+.c15-step-label span {
+  font-size: 0.68rem;
+  font-weight: 500;
+  color: #6B7280;
+  white-space: nowrap;
+}
+
+.c15-step-arrow-divider {
+  color: #CBD5E1;
+  font-size: 0.85rem;
+  font-weight: 600;
+  margin-top: 10px;
+  user-select: none;
+  flex-shrink: 0;
+}
+
+/* --------------------------------------------------------------------------
+   7. Main CTA Button
+   -------------------------------------------------------------------------- */
+
+.c15-cta-wrapper {
+  margin-top: 4px;
+  width: 100%;
+}
+
+.c15-btn {
+  width: 100%;
+  height: 54px;
+  border-radius: 9999px;
+  font-size: 1.02rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border: none;
+  outline: none;
+  font-family: inherit;
+  transition: all 0.15s ease-in-out;
+}
+
+.c15-btn-primary {
+  background-color: #4E37FE;
+  color: #FFFFFF;
+  box-shadow: 0 8px 24px rgba(78, 55, 254, 0.32);
+}
+
+.c15-btn-primary:hover {
+  background-color: #4029E6;
+  box-shadow: 0 10px 28px rgba(78, 55, 254, 0.4);
+}
+
+.c15-btn-primary:active {
+  transform: scale(0.985);
+}
+
+.c15-btn-action {
+  padding: 0 24px;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+}
+
+.c15-arrow-icon {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --------------------------------------------------------------------------
+   8. Bottom Footer
+   -------------------------------------------------------------------------- */
+
+.c15-bottom-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 6px 4px 0;
+  font-size: 0.76rem;
+  color: #6B7280;
+  font-weight: 600;
+}
+
+.c15-footer-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.c15-footer-right {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.c15-footer-logo {
+  height: 24px;
+  width: 24px;
+  object-fit: contain;
+}
+
+/* --------------------------------------------------------------------------
+   9. Loading State
+   -------------------------------------------------------------------------- */
+
+.c15-loading-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  min-height: 50vh;
+  gap: 16px;
+}
+
+.c15-spinner {
+  width: 44px;
+  height: 44px;
+  border: 4px solid #EEF0FF;
+  border-top-color: #4E37FE;
+  border-radius: 50%;
+  animation: c15-spin 0.75s linear infinite;
+}
+
+@keyframes c15-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.c15-loading-text {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: #5D6A82;
+}
+
+/* --------------------------------------------------------------------------
+   10. Error State (State 4)
+   -------------------------------------------------------------------------- */
+
+.c15-error-section {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 48px 16px;
+  flex-grow: 1;
+}
+
+.c15-error-icon-wrapper {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: #FEE2E2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 20px;
+}
+
+.c15-error-title {
+  font-size: 1.45rem;
+  font-weight: 800;
+  color: #111827;
+  margin: 0 0 10px;
+  letter-spacing: -0.02em;
+}
+
+.c15-error-description {
+  font-size: 0.92rem;
+  color: #5D6A82;
+  margin: 0 0 28px;
+  line-height: 1.5;
+  max-width: 320px;
+}
+
+/* --------------------------------------------------------------------------
+   11. Desktop View
+   -------------------------------------------------------------------------- */
+
+@media (min-width: 768px) {
+  .c15-screen {
+    background-color: #F1F4F9;
+    align-items: center;
+    padding: 36px 16px;
+  }
+
+  .c15-card {
+    border-radius: 36px;
+    box-shadow: 0 20px 48px -10px rgba(30, 41, 59, 0.1), 0 0 0 1px rgba(226, 232, 240, 0.8);
+    min-height: auto;
+    padding: 24px 28px 28px;
+  }
+}

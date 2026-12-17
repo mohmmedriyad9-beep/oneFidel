@@ -1,0 +1,14 @@
+/* OneFidel — Global Styles */
+/* Styles will be added as pages are developed */
+
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+.app {
+  min-height: 100vh;
+}

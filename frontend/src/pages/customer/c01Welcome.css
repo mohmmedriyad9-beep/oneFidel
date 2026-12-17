@@ -1,0 +1,171 @@
+/* OneFidel — C01 Welcome Page Styling */
+/* Strict Light Mode — Pixel Perfect Replica */
+
+.c01-screen {
+  min-height: 100vh;
+  min-height: 100dvh;
+  width: 100%;
+  background-color: #ffffff;
+  display: flex;
+  justify-content: center;
+  align-items: stretch;
+}
+
+.c01-card {
+  width: 100%;
+  max-width: 414px;
+  background-color: #ffffff;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 24px 24px 30px 24px;
+  box-sizing: border-box;
+}
+
+/* Logo Area */
+.c01-logo-container {
+  width: 100%;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin-top: 4px;
+  margin-bottom: 8px;
+}
+
+.c01-brand-logo {
+  /* Logo image contains transparent whitespace; width 300px gives the exact prominent appearance as mockup */
+  width: 300px;
+  max-width: 85%;
+  height: auto;
+  object-fit: contain;
+  display: block;
+}
+
+/* Hero Typography */
+.c01-hero-text {
+  text-align: center;
+  margin-bottom: 6px;
+}
+
+.c01-main-title {
+  font-size: 2.35rem;
+  line-height: 1.12;
+  font-weight: 800;
+  color: #4E37FE;
+  margin: 0 0 12px 0;
+  letter-spacing: -0.035em;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+.c01-description {
+  font-size: 0.96rem;
+  line-height: 1.48;
+  color: #5D6A82;
+  font-weight: 500;
+  max-width: 290px;
+  margin: 0 auto;
+  font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+
+/* Center Illustration */
+.c01-gift-illustration {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  margin: 6px 0 20px 0;
+  user-select: none;
+}
+
+.c01-gift-illustration svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+/* Action Buttons */
+.c01-actions-group {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+}
+
+.c01-btn-commencer {
+  width: 100%;
+  height: 56px;
+  background-color: #4E37FE;
+  color: #ffffff;
+  border: none;
+  border-radius: 9999px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 18px rgba(78, 55, 254, 0.28);
+  transition: all 0.15s ease-in-out;
+  outline: none;
+  font-family: inherit;
+}
+
+.c01-btn-commencer:hover {
+  background-color: #4029E6;
+  box-shadow: 0 8px 22px rgba(78, 55, 254, 0.36);
+}
+
+.c01-btn-commencer:active {
+  transform: scale(0.985);
+}
+
+.c01-btn-connecter {
+  width: 100%;
+  height: 56px;
+  background-color: #ffffff;
+  color: #1E293B;
+  border: 1.5px solid #D6DFED;
+  border-radius: 9999px;
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.15s ease-in-out;
+  outline: none;
+  font-family: inherit;
+}
+
+.c01-btn-connecter:hover {
+  background-color: #F8FAFC;
+  border-color: #CBD5E1;
+  color: #4E37FE;
+}
+
+.c01-btn-connecter:active {
+  transform: scale(0.985);
+}
+
+/* Desktop Presentation */
+@media (min-width: 768px) {
+  .c01-screen {
+    background-color: #F1F4F9;
+    align-items: center;
+    padding: 30px 16px;
+  }
+
+  .c01-card {
+    border-radius: 36px;
+    box-shadow: 0 16px 40px -8px rgba(30, 41, 59, 0.08), 0 0 0 1px rgba(226, 232, 240, 0.8);
+    min-height: 740px;
+    padding: 36px 30px 32px 30px;
+  }
+
+  .c01-brand-logo {
+    width: 320px;
+  }
+}
