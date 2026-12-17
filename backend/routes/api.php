@@ -1,9 +1,6 @@
 <?php
 
 use App\Http\Controllers\Api\V1\Admin\MerchantController;
-use App\Http\Controllers\Api\V1\Admin\CommercialController;
-use App\Http\Controllers\Api\V1\Commercial\MerchantController as CommercialMerchantController;
-use App\Http\Controllers\Api\V1\Commercial\SettingsController as CommercialSettingsController;
 use App\Http\Controllers\Api\V1\Admin\OverviewController;
 use App\Http\Controllers\Api\V1\Admin\StandController;
 use App\Http\Controllers\Api\V1\AuthController;
@@ -105,21 +102,6 @@ Route::prefix('v1')->group(function () {
             Route::post('/notifications/broadcast', [NotificationController::class, 'broadcast'])->middleware('throttle:merchant-broadcast');
         });
 
-        // Commercial field team can onboard merchants using only their allocated stands.
-        Route::prefix('commercial')->middleware('role:COMMERCIAL')->group(function () {
-            Route::get('/settings/profile', [CommercialSettingsController::class, 'show']);
-            Route::put('/settings/profile', [CommercialSettingsController::class, 'update']);
-            Route::post('/settings/email/request-otp', [CommercialSettingsController::class, 'requestEmailOtp'])->middleware('throttle:5,1');
-            Route::post('/settings/email/confirm-otp', [CommercialSettingsController::class, 'confirmEmailOtp'])->middleware('throttle:10,1');
-            Route::put('/settings/password', [CommercialSettingsController::class, 'updatePassword']);
-            Route::post('/settings/phone/request-otp', [CommercialSettingsController::class, 'requestPhoneOtp'])->middleware('throttle:5,1');
-            Route::post('/settings/phone/confirm-otp', [CommercialSettingsController::class, 'confirmPhoneOtp'])->middleware('throttle:10,1');
-            Route::get('/stands', [CommercialMerchantController::class, 'stands']);
-            Route::get('/merchants', [CommercialMerchantController::class, 'index']);
-            Route::post('/merchants', [CommercialMerchantController::class, 'store'])->middleware('throttle:commercial-onboarding');
-            Route::post('/merchants/{merchant}/activation-link', [CommercialMerchantController::class, 'renewActivationLink']);
-        });
-
         // 4. Super Admin Boundary (SUPER_ADMIN only)
         Route::prefix('admin')->middleware('role:SUPER_ADMIN')->group(function () {
             Route::get('/overview', [OverviewController::class, 'index']);
@@ -128,10 +110,6 @@ Route::prefix('v1')->group(function () {
             Route::patch('/stands/{stand}/assign', [StandController::class, 'assign']);
             Route::patch('/stands/{stand}/unassign', [StandController::class, 'unassign']);
             Route::apiResource('/merchants', MerchantController::class);
-            Route::get('/commercials', [CommercialController::class, 'index']);
-            Route::patch('/commercials/{commercial}/status', [CommercialController::class, 'updateStatus'])->middleware('throttle:admin-bulk-write');
-            Route::post('/commercials', [CommercialController::class, 'store'])->middleware('throttle:admin-bulk-write');
-            Route::post('/commercials/{commercial}/activation-link', [CommercialController::class, 'renewActivationLink']);
         });
     });
 });

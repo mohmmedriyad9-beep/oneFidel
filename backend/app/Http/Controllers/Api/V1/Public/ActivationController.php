@@ -199,7 +199,7 @@ class ActivationController extends Controller
     {
         $user = User::with('merchant')
             ->where('onboarding_token', $token)
-            ->whereIn('role', [User::ROLE_MERCHANT_OWNER, User::ROLE_MERCHANT_STAFF, User::ROLE_COMMERCIAL])
+            ->whereIn('role', [User::ROLE_MERCHANT_OWNER, User::ROLE_MERCHANT_STAFF])
             ->where('is_active', true)
             ->firstOrFail();
 

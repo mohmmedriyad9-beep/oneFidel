@@ -21,7 +21,7 @@ class StandController extends Controller
 
     public function index(Request $request): AnonymousResourceCollection
     {
-        $query = Stand::with(['assignedMerchant', 'allocatedTo'])->orderByDesc('id');
+        $query = Stand::with('assignedMerchant')->orderByDesc('id');
 
         if ($request->filled('status')) {
             $query->where('status', $request->string('status')->toString());

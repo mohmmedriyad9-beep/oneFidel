@@ -34,7 +34,6 @@ class StandManagementService
                     'stand_code' => $standCode,
                     'status' => Stand::STATUS_AVAILABLE,
                     'assigned_merchant_id' => null,
-                    'allocated_to_user_id' => null,
                     'assigned_at' => null,
                 ]));
             }
@@ -76,26 +75,6 @@ class StandManagementService
         });
     }
 
-    /** Allocate a free stand from the admin pool to a commercial account. */
-    public function allocateToCommercial(Stand $stand, User $commercial, User $actor, ?string $ipAddress = null): Stand
-    {
-        return DB::transaction(function () use ($stand, $commercial, $actor, $ipAddress) {
-            $lockedStand = Stand::whereKey($stand->id)->lockForUpdate()->firstOrFail();
-            if (!$commercial->isCommercial() || !$commercial->is_active || !$lockedStand->isAvailable() || $lockedStand->allocated_to_user_id !== null) {
-                throw ValidationException::withMessages(['stands' => ['Un ou plusieurs stands ne sont plus disponibles.']]);
-            }
-            $lockedStand->update(['allocated_to_user_id' => $commercial->id]);
-            $this->auditService->log(
-                actor: $actor,
-                action: 'stand.allocated_to_commercial',
-                entity: $lockedStand,
-                newValues: ['allocated_to_user_id' => $commercial->id],
-                ipAddress: $ipAddress
-            );
-            return $lockedStand->load('allocatedTo');
-        });
-    }
-
     /**
      * Assign an available stand to an active merchant atomically.
      */
@@ -125,7 +104,7 @@ class StandManagementService
             /** @var Stand $lockedStand */
             $lockedStand = Stand::whereKey($stand->id)->lockForUpdate()->firstOrFail();
 
-            if (!$lockedStand->isAvailable() || ($lockedStand->allocated_to_user_id !== null && (!$actor->isCommercial() || (int) $lockedStand->allocated_to_user_id !== (int) $actor->id))) {
+            if (!$lockedStand->isAvailable()) {
                 throw ValidationException::withMessages([
                     'stand' => ['Ce stand n’est pas disponible pour une attribution.'],
                 ]);
@@ -140,7 +119,6 @@ class StandManagementService
             $lockedStand->update([
                 'status' => Stand::STATUS_ASSIGNED,
                 'assigned_merchant_id' => $merchant->id,
-                'allocated_to_user_id' => null,
                 'assigned_at' => $now,
             ]);
 
@@ -207,7 +185,6 @@ class StandManagementService
             $lockedStand->update([
                 'status' => Stand::STATUS_AVAILABLE,
                 'assigned_merchant_id' => null,
-                'allocated_to_user_id' => null,
                 'assigned_at' => null,
             ]);
 

@@ -4,7 +4,6 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -21,11 +20,10 @@ class Merchant extends Model
     protected $fillable = [
         'name', 'slug', 'category', 'phone', 'email', 'address', 'city', 'logo_path',
         'google_review_url', 'latitude', 'longitude', 'geofence_message', 'work_start_time',
-        'work_end_time', 'status', 'onboarded_by_user_id',
+        'work_end_time', 'status',
     ];
 
     protected function casts(): array { return ['latitude' => 'decimal:7', 'longitude' => 'decimal:7']; }
-    public function onboardedBy(): BelongsTo { return $this->belongsTo(User::class, 'onboarded_by_user_id'); }
     public function users(): HasMany { return $this->hasMany(User::class); }
     public function owner(): HasOne { return $this->hasOne(User::class)->where('role', User::ROLE_MERCHANT_OWNER); }
     public function staff(): HasMany { return $this->hasMany(User::class)->where('role', User::ROLE_MERCHANT_STAFF)->orderByDesc('id'); }

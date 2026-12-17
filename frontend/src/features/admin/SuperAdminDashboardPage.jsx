@@ -14,7 +14,6 @@ import { useAuth } from "../authentication/AuthContext";
 const TABS = [
   { id: "overview", label: "Vue Globale", icon: Layers },
   { id: "stands", label: "Stand Pool", icon: QrCode },
-  { id: "commercials", label: "Équipe terrain", icon: Users },
   { id: "merchants", label: "Commerçants", icon: Store },
 ];
 
@@ -102,78 +101,6 @@ function ListSearchControls({ searchValue, onSearchChange, placeholder, pageSize
     </div>
   );
 }
-function StandMultiSelect({ stands, selectedIds, onChange }) {
-  const [query, setQuery] = useState("");
-  const [isOpen, setIsOpen] = useState(false);
-  const normalizedQuery = normalizeForSearch(query);
-  const selectedStands = selectedIds
-    .map((id) => stands.find((stand) => stand.id === id))
-    .filter(Boolean);
-  const matches = normalizedQuery
-    ? stands.filter((stand) => !selectedIds.includes(stand.id) && normalizeForSearch(stand.stand_code).includes(normalizedQuery))
-    : [];
-
-  function addStand(stand) {
-    if (!selectedIds.includes(stand.id)) onChange([...selectedIds, stand.id]);
-    setQuery("");
-    setIsOpen(false);
-  }
-
-  return (
-    <div className="flex flex-col gap-2">
-      <label htmlFor="commercial-stand-search" className="text-xs font-bold text-[#171717]">Attribuer des stands existants</label>
-      <div className="relative">
-        <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[#171717]/40" />
-        <input
-          id="commercial-stand-search"
-          type="search"
-          role="combobox"
-          aria-expanded={isOpen && Boolean(normalizedQuery)}
-          aria-controls="commercial-stand-options"
-          aria-autocomplete="list"
-          autoComplete="off"
-          placeholder="Rechercher un code, ex. OF-1028"
-          value={query}
-          onFocus={() => setIsOpen(true)}
-          onChange={(event) => { setQuery(event.target.value); setIsOpen(true); }}
-          onKeyDown={(event) => {
-            if (event.key === "Escape") setIsOpen(false);
-            if (event.key === "Enter" && isOpen && normalizedQuery) { event.preventDefault(); if (matches[0]) addStand(matches[0]); }
-          }}
-          onBlur={(event) => { if (!event.currentTarget.parentElement?.contains(event.relatedTarget)) setIsOpen(false); }}
-          className="w-full rounded-xl border border-[#171717]/15 bg-white py-2.5 pl-9 pr-3 text-sm outline-none focus:border-[#5B3DF5]"
-        />
-        {isOpen && normalizedQuery && (
-          <div className="absolute left-0 right-0 top-full z-20 mt-1 max-h-48 overflow-y-auto rounded-xl border border-[#171717]/10 bg-white p-1 shadow-xl">
-            {matches.length ? (
-              <ul id="commercial-stand-options" role="listbox" aria-label="Stands disponibles">
-                {matches.slice(0, 8).map((stand) => (
-                  <li key={stand.id}>
-                    <button type="button" role="option" aria-selected={selectedIds.includes(stand.id)} onMouseDown={(event) => event.preventDefault()} onClick={() => addStand(stand)} className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-left text-sm font-semibold hover:bg-[#F7F7FA]">
-                      <span>{stand.stand_code}</span><span className="text-xs font-medium text-[#5B3DF5]">Ajouter</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            ) : <p className="px-3 py-2 text-sm text-[#171717]/55">Aucun stand disponible trouvé.</p>}
-          </div>
-        )}
-      </div>
-      {selectedStands.length > 0 ? (
-        <div className="flex flex-wrap items-center gap-1.5" aria-label={`${selectedStands.length} stand(s) sélectionné(s)`}>
-          {selectedStands.map((stand) => (
-            <span key={stand.id} className="inline-flex items-center gap-1 rounded-full bg-[#5B3DF5]/10 py-1 pl-2.5 pr-1 text-xs font-bold text-[#5B3DF5]">
-              {stand.stand_code}
-              <button type="button" aria-label={`Retirer le stand ${stand.stand_code}`} onClick={() => onChange(selectedIds.filter((id) => id !== stand.id))} className="inline-flex h-5 w-5 items-center justify-center rounded-full hover:bg-[#5B3DF5]/15"><X className="h-3 w-3"/></button>
-            </span>
-          ))}
-          <span className="text-[11px] font-medium text-[#171717]/50">{selectedStands.length} sélectionné(s)</span>
-        </div>
-      ) : <p className="text-[11px] text-[#171717]/50">Aucun stand existant sélectionné.</p>}
-    </div>
-  );
-}
-
 function ListPagination({ total, page, pageSize, onPageChange }) {
   const rowsPerPage = pageSize === "all" ? Math.max(total, 1) : Number(pageSize);
   const pageCount = Math.max(1, Math.ceil(total / rowsPerPage));
@@ -286,70 +213,6 @@ function ActivityTrendChart({ data }) {
   );
 }
 
-function TeamDistributionChart({ rows, total }) {
-  const colors = ["#5B3DF5", "#19C37D", "#F59E0B", "#0EA5E9", "#EC4899", "#8B5CF6"];
-  const radius = 48;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-  const segments = rows.map((row) => {
-    const length = total > 0 ? (row.createdInPeriod / total) * circumference : 0;
-    const segment = { ...row, color: colors[Number(row.id) % colors.length], length, offset };
-    offset += length;
-    return segment;
-  });
-
-  return (
-    <div className="grid items-center gap-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:gap-5">
-      <div className="mx-auto flex flex-col items-center">
-        <svg className="h-36 w-36" viewBox="0 0 140 140" role="img" aria-label={`Répartition des ${overviewNumber(total)} commerces créés par l’équipe terrain`}>
-          <circle cx="70" cy="70" r={radius} fill="none" stroke="#171717" strokeOpacity="0.07" strokeWidth="17" />
-          {segments.map((segment) => segment.length > 0 && (
-            <circle
-              key={segment.id}
-              cx="70"
-              cy="70"
-              r={radius}
-              fill="none"
-              stroke={segment.color}
-              strokeWidth="17"
-              strokeDasharray={`${segment.length} ${circumference - segment.length}`}
-              strokeDashoffset={-segment.offset}
-              transform="rotate(-90 70 70)"
-            >
-              <title>{`${segment.name} · ${overviewNumber(segment.createdInPeriod)} commerces`}</title>
-            </circle>
-          ))}
-          <text x="70" y="67" textAnchor="middle" fontSize="23" fontWeight="800" fill="#171717">{overviewNumber(total)}</text>
-          <text x="70" y="84" textAnchor="middle" fontSize="9" fontWeight="600" fill="#171717" fillOpacity="0.55">commerces</text>
-        </svg>
-      </div>
-      <div className="divide-y divide-[#171717]/5">
-        {rows.map((commercial) => {
-          const percentage = total > 0 ? Math.round((commercial.createdInPeriod / total) * 100) : 0;
-          return (
-            <div key={commercial.id} className="flex items-center justify-between gap-3 py-2 first:pt-0 last:pb-0">
-              <div className="flex min-w-0 items-start gap-2">
-                <span className="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: colors[Number(commercial.id) % colors.length] }} />
-                <div className="min-w-0">
-                  <p className="truncate text-xs font-bold text-[#171717]">{commercial.name}</p>
-                  <p className="mt-0.5 text-[9px] leading-relaxed text-[#171717]/50 sm:text-[10px]">
-                    {overviewNumber(commercial.usedStands)} utilisés · {overviewNumber(commercial.availableStands)} disponibles
-                    {commercial.lastCreatedAt && <> · Dernier ajout {commercial.lastCreatedAt.toLocaleDateString("fr-FR")}</>}
-                  </p>
-                </div>
-              </div>
-              <div className="shrink-0 text-right">
-                <p className="text-sm font-extrabold text-[#171717]">{overviewNumber(commercial.createdInPeriod)}</p>
-                <p className="text-[9px] font-semibold text-[#171717]/45">{percentage}%</p>
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
-  );
-}
-
 export function SuperAdminDashboardPage() {
   const { logout } = useAuth();
   const [activeTab, setActiveTab] = useState("overview");
@@ -359,12 +222,6 @@ export function SuperAdminDashboardPage() {
   const [overviewLoading, setOverviewLoading] = useState(false);
   const [stands, setStands] = useState([]);
   const [merchants, setMerchants] = useState([]);
-  const [commercials, setCommercials] = useState([]);
-  const [commercialForm, setCommercialForm] = useState({ name: "", stand_ids: [], new_stand_count: "0" });
-  const [commercialSubmitting, setCommercialSubmitting] = useState(false);
-  const [commercialModalOpen, setCommercialModalOpen] = useState(false);
-  const [renewingCommercialId, setRenewingCommercialId] = useState(null);
-  const [togglingCommercialId, setTogglingCommercialId] = useState(null);
   const [standSearch, setStandSearch] = useState("");
   const [standAvailabilityFilter, setStandAvailabilityFilter] = useState("all");
   const [standPage, setStandPage] = useState(1);
@@ -373,10 +230,6 @@ export function SuperAdminDashboardPage() {
   const [merchantStatusFilter, setMerchantStatusFilter] = useState("all");
   const [merchantPage, setMerchantPage] = useState(1);
   const [merchantPageSize, setMerchantPageSize] = useState("10");
-  const [commercialSearch, setCommercialSearch] = useState("");
-  const [commercialStatusFilter, setCommercialStatusFilter] = useState("all");
-  const [commercialPage, setCommercialPage] = useState(1);
-  const [commercialPageSize, setCommercialPageSize] = useState("10");
 
   const [assignMap, setAssignMap] = useState({});
 
@@ -427,16 +280,14 @@ export function SuperAdminDashboardPage() {
   }
 
   async function loadAll() {
-    const [ovRes, allStands, allMerchants, allCommercials] = await Promise.all([
+    const [ovRes, allStands, allMerchants] = await Promise.all([
       api.get("/admin/overview", { params: { period: overviewPeriod } }),
       fetchAllPages("/admin/stands"),
       fetchAllPages("/admin/merchants"),
-      api.get("/admin/commercials"),
     ]);
     setOverview(ovRes.data.data);
     setStands(allStands);
     setMerchants(allMerchants);
-    setCommercials(allCommercials.data.data || []);
   }
 
   async function handleDownloadStandPdf(stand) {
@@ -721,63 +572,6 @@ export function SuperAdminDashboardPage() {
     });
   }
 
-  async function handleCreateCommercial(event) {
-    event.preventDefault();
-    setNotice("");
-    setError("");
-    setCommercialSubmitting(true);
-    try {
-      const response = await api.post("/admin/commercials", {
-        ...commercialForm,
-        new_stand_count: Number(commercialForm.new_stand_count || 0),
-      });
-      setNotice(`Compte commercial créé. ${response.data.data.stands.length} stand(s) attribués. Le lien d’activation est prêt à être partagé.`);
-      setCommercialForm({ name: "", stand_ids: [], new_stand_count: "0" });
-      setCommercialModalOpen(false);
-      await loadAll();
-    } catch (err) {
-      const firstErr = err.response?.data?.errors ? Object.values(err.response.data.errors).flat()[0] : null;
-      setError(firstErr || err.response?.data?.message || "Impossible de créer le compte commercial.");
-    } finally {
-      setCommercialSubmitting(false);
-    }
-  }
-
-  async function handleToggleCommercialStatus(commercial) {
-    const isActive = !commercial.is_active;
-    setError("");
-    setNotice("");
-    setTogglingCommercialId(commercial.id);
-
-    try {
-      const response = await api.patch(`/admin/commercials/${commercial.id}/status`, { is_active: isActive });
-      const updated = response.data.data;
-      setCommercials((current) => current.map((item) => item.id === commercial.id ? { ...item, ...updated } : item));
-      setNotice(isActive ? "Compte commercial activé." : "Compte commercial désactivé. Ses sessions ont été révoquées.");
-    } catch (err) {
-      setError(err.response?.data?.message || "Impossible de modifier le statut du commercial.");
-    } finally {
-      setTogglingCommercialId(null);
-    }
-  }
-  async function renewCommercialActivation(commercial) {
-    setError("");
-    setNotice("");
-    setRenewingCommercialId(commercial.id);
-    try {
-      const response = await api.post(`/admin/commercials/${commercial.id}/activation-link`);
-      const updated = response.data.data;
-      setCommercials((current) => current.map((item) => item.id === commercial.id ? { ...item, ...updated } : item));
-      setNotice("Nouveau lien d’activation créé pour 7 jours.");
-    } catch (err) {
-      setError(err.response?.data?.message || "Impossible de renouveler le lien du commercial.");
-    } finally {
-      setRenewingCommercialId(null);
-    }
-  }
-
-
-
   async function handleSubmitMerchant(e) {
     e.preventDefault();
     setNotice("");
@@ -1012,8 +806,7 @@ export function SuperAdminDashboardPage() {
     }
   }
 
-  const isStandFree = (stand) =>
-    stand.status === "available" && !stand.allocated_to_user_id && !stand.assigned_merchant_id;
+  const isStandFree = (stand) => stand.status === "available" && !stand.assigned_merchant_id;
   const availableStands = stands.filter(isStandFree);
   const activeMerchants = merchants.filter(
     (merchant) => merchant.status === "active" && !merchant.stands?.length
@@ -1024,13 +817,7 @@ export function SuperAdminDashboardPage() {
     if (standAvailabilityFilter === "free" && !isFree) return false;
     if (standAvailabilityFilter === "not_free" && isFree) return false;
     if (!normalizedStandSearch) return true;
-    const statusLabel = isFree
-      ? "libre disponible"
-      : stand.allocated_to?.name
-        ? `commercial reserve ${stand.allocated_to.name}`
-        : stand.status === "assigned" || stand.assigned_merchant_id
-          ? "attribue"
-          : "inactif reserve";
+    const statusLabel = isFree ? "libre disponible" : stand.status === "assigned" || stand.assigned_merchant_id ? "attribue" : "inactif";
     return [stand.stand_code, stand.status, statusLabel, stand.assigned_merchant?.name, stand.assigned_merchant?.city]
       .some((value) => normalizeForSearch(value).includes(normalizedStandSearch));
   });
@@ -1054,55 +841,6 @@ export function SuperAdminDashboardPage() {
   const merchantRowsPerPage = merchantPageSize === "all" ? Math.max(filteredMerchants.length, 1) : Number(merchantPageSize);
   const merchantPageCount = Math.max(1, Math.ceil(filteredMerchants.length / merchantRowsPerPage));
   const visibleMerchants = filteredMerchants.slice((merchantPage - 1) * merchantRowsPerPage, merchantPage * merchantRowsPerPage);
-  const periodEnd = new Date();
-  const periodStart = new Date(periodEnd);
-  if (overviewPeriod === "today") {
-    periodStart.setHours(0, 0, 0, 0);
-  } else if (overviewPeriod === "7d") {
-    periodStart.setDate(periodStart.getDate() - 6);
-    periodStart.setHours(0, 0, 0, 0);
-  } else if (overviewPeriod === "year") {
-    periodStart.setMonth(0, 1);
-    periodStart.setHours(0, 0, 0, 0);
-  } else {
-    periodStart.setDate(periodStart.getDate() - 29);
-    periodStart.setHours(0, 0, 0, 0);
-  }
-  const commercialRows = commercials.map((commercial) => {
-    const createdMerchants = merchants.filter((merchant) => Number(merchant.onboarded_by?.id) === Number(commercial.id));
-    const createdInPeriod = createdMerchants.filter((merchant) => {
-      const createdAt = new Date(merchant.created_at);
-      return createdAt >= periodStart && createdAt <= periodEnd;
-    });
-    const lastCreatedAt = createdMerchants.reduce((latest, merchant) => {
-      const createdAt = new Date(merchant.created_at);
-      return !latest || createdAt > latest ? createdAt : latest;
-    }, null);
-    return {
-      ...commercial,
-      createdInPeriod: createdInPeriod.length,
-      usedStands: createdMerchants.reduce((total, merchant) => total + (merchant.stands?.length || 0), 0),
-      availableStands: Number(commercial.stands_count ?? commercial.stands?.length ?? 0),
-      lastCreatedAt,
-    };
-  }).sort((first, second) => second.createdInPeriod - first.createdInPeriod || first.name.localeCompare(second.name, "fr"));
-  const normalizedCommercialSearch = normalizeForSearch(commercialSearch);
-  const filteredCommercialRows = commercialRows.filter((commercial) => {
-    const statusLabel = !commercial.is_active ? "inactif désactivé" : commercial.onboarding_pending ? "activation en attente" : "actif";
-    const isStatusMatch = commercialStatusFilter === "all"
-      || (commercialStatusFilter === "pending" && commercial.is_active && commercial.onboarding_pending)
-      || (commercialStatusFilter === "active" && commercial.is_active && !commercial.onboarding_pending)
-      || (commercialStatusFilter === "inactive" && !commercial.is_active);
-    if (!isStatusMatch) return false;
-    if (!normalizedCommercialSearch) return true;
-    return [commercial.name, commercial.phone, statusLabel, ...(commercial.stands || []).map((stand) => stand.stand_code)]
-      .some((value) => normalizeForSearch(value).includes(normalizedCommercialSearch));
-  });
-  const commercialRowsPerPage = commercialPageSize === "all" ? Math.max(filteredCommercialRows.length, 1) : Number(commercialPageSize);
-  const commercialPageCount = Math.max(1, Math.ceil(filteredCommercialRows.length / commercialRowsPerPage));
-  const visibleCommercialRows = filteredCommercialRows.slice((commercialPage - 1) * commercialRowsPerPage, commercialPage * commercialRowsPerPage);
-  const commercialMerchantCountInPeriod = commercialRows.reduce((total, commercial) => total + commercial.createdInPeriod, 0);
-
   useEffect(() => {
     if (standPage > standPageCount) setStandPage(standPageCount);
   }, [standPage, standPageCount]);
@@ -1110,10 +848,6 @@ export function SuperAdminDashboardPage() {
   useEffect(() => {
     if (merchantPage > merchantPageCount) setMerchantPage(merchantPageCount);
   }, [merchantPage, merchantPageCount]);
-
-  useEffect(() => {
-    if (commercialPage > commercialPageCount) setCommercialPage(commercialPageCount);
-  }, [commercialPage, commercialPageCount]);
 
   return (
     <main className="min-h-screen bg-[#F7F7FA] p-2 py-3 sm:p-4 sm:py-6">
@@ -1175,7 +909,7 @@ export function SuperAdminDashboardPage() {
             {notice}
           </div>
         )}
-        {error && !merchantModalOpen && !commercialModalOpen && (
+        {error && !merchantModalOpen && (
           <div className="rounded-xl border border-[#171717]/15 bg-[#FFFFFF] px-4 py-3 text-sm font-semibold text-[#171717]">
             {error}
           </div>
@@ -1286,20 +1020,6 @@ export function SuperAdminDashboardPage() {
                   </Card>
                 </div>
 
-                <Card className="p-3 sm:p-5">
-                  <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-                    <div>
-                      <h3 className="text-xs font-bold text-[#171717] sm:text-sm">Répartition des commerces par commercial</h3>
-                      <p className="mt-1 text-[10px] text-[#171717]/50 sm:text-xs">Commerces créés sur la période sélectionnée</p>
-                    </div>
-                    <span className="rounded-full bg-[#5B3DF5]/10 px-2.5 py-1 text-[10px] font-bold text-[#5B3DF5] sm:text-xs">{overviewNumber(commercialMerchantCountInPeriod)} commerces</span>
-                  </div>
-                  {commercialRows.length === 0 ? (
-                    <p className="rounded-lg bg-[#F7F7FA] px-3 py-4 text-center text-xs font-medium text-[#171717]/50">Aucun compte commercial enregistré.</p>
-                  ) : (
-                    <TeamDistributionChart rows={commercialRows} total={commercialMerchantCountInPeriod} />
-                  )}
-                </Card>
               </>
             )}
           </div>
@@ -1346,12 +1066,12 @@ export function SuperAdminDashboardPage() {
                       <tr key={stand.id} className="border-b border-[#171717]/5">
                         <td className="py-3 pr-4 font-bold text-[#171717]">{stand.stand_code}</td>
                         <td className="py-3 pr-4">
-                          <Badge variant={stand.status === "assigned" ? "purple" : stand.allocated_to_user_id ? "yellow" : "green"}>
-                            {stand.allocated_to_user_id ? "commercial" : stand.status}
+                          <Badge variant={stand.status === "assigned" ? "purple" : stand.status === "available" ? "green" : "neutral"}>
+                            {stand.status}
                           </Badge>
                         </td>
                         <td className="py-3 pr-4 text-xs font-semibold">
-                          {stand.assigned_merchant?.name || (stand.allocated_to?.name ? `Commercial : ${stand.allocated_to.name}` : "—")}
+                          {stand.assigned_merchant?.name || "—"}
                         </td>
                         <td className="py-3 pr-4">
                           <Button
@@ -1391,8 +1111,6 @@ export function SuperAdminDashboardPage() {
                               >
                                 Libérer
                               </Button>
-                            ) : stand.allocated_to_user_id ? (
-                              <span className="text-xs font-semibold text-amber-700">Attribué à {stand.allocated_to?.name || "un commercial"}</span>
                             ) : (
                               <div className="flex items-center gap-2">
                                 <select
@@ -1433,13 +1151,13 @@ export function SuperAdminDashboardPage() {
                     <div className="flex items-start justify-between gap-2">
                       <div className="min-w-0">
                         <p className="text-sm font-bold text-[#171717]">{stand.stand_code}</p>
-                        <p className="mt-1 truncate text-xs font-medium text-[#171717]/60">{stand.assigned_merchant?.name || (stand.allocated_to?.name ? `Réservé à ${stand.allocated_to.name}` : "Aucun commerçant attribué")}</p>
+                        <p className="mt-1 truncate text-xs font-medium text-[#171717]/60">{stand.assigned_merchant?.name || "Aucun commerçant attribué"}</p>
                       </div>
                       <Badge
-                        variant={stand.status === "assigned" ? "purple" : stand.allocated_to_user_id ? "yellow" : stand.status === "available" ? "green" : "neutral"}
+                        variant={stand.status === "assigned" ? "purple" : stand.status === "available" ? "green" : "neutral"}
                         className="shrink-0 px-2 py-0.5 text-[10px] sm:text-xs"
                       >
-                        {stand.allocated_to_user_id ? "commercial" : stand.status}
+                        {stand.status}
                       </Badge>
                     </div>
                     <div className="mt-3 flex items-center gap-2">
@@ -1468,7 +1186,7 @@ export function SuperAdminDashboardPage() {
                         </Button>
                       )}
                     </div>
-                    {stand.status !== "assigned" && !stand.allocated_to_user_id && (
+                    {stand.status !== "assigned" && (
                       <div className="mt-2 flex min-w-0 gap-2">
                         <select
                           className="min-w-0 flex-1 rounded-xl border border-[#171717]/15 bg-white px-2 py-2 text-xs text-[#171717]"
@@ -1494,107 +1212,6 @@ export function SuperAdminDashboardPage() {
               <ListPagination total={filteredStands.length} page={standPage} pageSize={standPageSize} onPageChange={setStandPage} />
             </Card>
           </div>
-        )}
-
-        {/* TAB: FIELD TEAM */}
-        {activeTab === "commercials" && (
-          <>
-            {commercialModalOpen && (
-              <div
-                className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-[#171717]/50 p-4 sm:items-center"
-                onMouseDown={(event) => {
-                  if (event.target === event.currentTarget && !commercialSubmitting) {
-                    setCommercialModalOpen(false);
-                    setError("");
-                  }
-                }}
-              >
-                <div role="dialog" aria-modal="true" aria-labelledby="commercial-form-title" className="w-full max-w-xl">
-                  <Card className="max-h-[calc(100vh-1.5rem)] overflow-y-auto p-4 sm:max-h-[calc(100vh-2rem)] sm:p-6">
-                    {error && <div className="mb-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm font-semibold text-red-700">{error}</div>}
-                    <div className="mb-4 flex items-center justify-between gap-3">
-                      <div><h2 id="commercial-form-title" className="text-base font-bold text-[#171717]">Créer un compte commercial</h2><p className="mt-1 text-xs text-[#171717]/55">Après la création, partagez-lui son lien d’activation.</p></div>
-                      <button type="button" title="Fermer" aria-label="Fermer" disabled={commercialSubmitting} onClick={() => { setCommercialModalOpen(false); setError(""); }} className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-[#171717]/15 text-[#171717]/60 hover:bg-[#F7F7FA] disabled:opacity-50"><X className="h-4 w-4"/></button>
-                    </div>
-                    <form onSubmit={handleCreateCommercial} className="flex flex-col gap-3">
-                      <Input label="Nom complet *" value={commercialForm.name} onChange={(event) => setCommercialForm({ ...commercialForm, name: event.target.value })} required maxLength={150} />
-                      {availableStands.length === 0 ? (
-                        <p className="rounded-xl bg-[#F7F7FA] p-3 text-xs text-[#171717]/55">Aucun stand libre dans le pool.</p>
-                      ) : (
-                        <StandMultiSelect
-                          stands={availableStands}
-                          selectedIds={commercialForm.stand_ids}
-                          onChange={(standIds) => setCommercialForm({ ...commercialForm, stand_ids: standIds })}
-                        />
-                      )}
-                      <Input type="number" min="0" max="100" label="Créer aussi des stands neufs" value={commercialForm.new_stand_count} onChange={(event) => setCommercialForm({ ...commercialForm, new_stand_count: event.target.value })} />
-                      <p className="text-xs font-semibold text-[#5B3DF5]">Total attribué : {commercialForm.stand_ids.length + Number(commercialForm.new_stand_count || 0)} stand(s)</p>
-                      <p className="text-xs leading-relaxed text-[#171717]/55">Chaque stand autorise la création d’un seul compte commerçant. Le commercial choisira son numéro et son mot de passe après réception du lien.</p>
-                      <Button type="submit" variant="primary" loading={commercialSubmitting} disabled={commercialForm.stand_ids.length + Number(commercialForm.new_stand_count || 0) < 1}><Plus className="h-4 w-4"/>Créer le compte et attribuer les stands</Button>
-                    </form>
-                  </Card>
-                </div>
-              </div>
-            )}
-            <Card className="p-3 sm:p-5">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex items-center gap-2"><div><h2 className="text-sm font-bold text-[#171717] sm:text-base">Équipe terrain</h2><p className="mt-1 text-xs text-[#171717]/55">Comptes commerciaux et stands qui leur restent.</p></div><span className="rounded-full bg-[#5B3DF5]/10 px-2 py-0.5 text-xs font-bold text-[#5B3DF5]">{filteredCommercialRows.length}</span></div>
-                <Button type="button" variant="primary" className="w-full sm:w-auto" onClick={() => { setCommercialForm({ name: "", stand_ids: [], new_stand_count: "0" }); setError(""); setCommercialModalOpen(true); }}><Plus className="h-4 w-4"/>Ajouter un commercial</Button>
-              </div>
-              <ListSearchControls
-                searchValue={commercialSearch}
-                onSearchChange={(value) => { setCommercialSearch(value); setCommercialPage(1); }}
-                placeholder="Rechercher par nom, téléphone ou stand..."
-                pageSize={commercialPageSize}
-                onPageSizeChange={(value) => { setCommercialPageSize(value); setCommercialPage(1); }}
-                filterLabel="Statut du compte"
-                filterValue={commercialStatusFilter}
-                onFilterChange={(value) => { setCommercialStatusFilter(value); setCommercialPage(1); }}
-                filterOptions={[["all", "Tous les commerciaux"], ["active", "Actifs"], ["pending", "Activation en attente"], ["inactive", "Désactivés"]]}
-              />
-              {commercials.length === 0 ? (
-                <p className="rounded-xl bg-[#F7F7FA] px-3 py-8 text-center text-sm text-[#171717]/50">Aucun commercial enregistré.</p>
-              ) : filteredCommercialRows.length === 0 ? (
-                <p className="rounded-xl bg-[#F7F7FA] px-3 py-8 text-center text-sm text-[#171717]/50">Aucun commercial ne correspond aux filtres.</p>
-              ) : (
-                <>
-                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-                    {visibleCommercialRows.map((commercial) => <article key={commercial.id} className="rounded-xl border border-[#171717]/10 p-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div>
-                          <h3 className="text-sm font-bold text-[#171717]">{commercial.name}</h3>
-                          <p className="mt-0.5 text-xs text-[#171717]/55">{!commercial.is_active ? "Compte désactivé" : commercial.onboarding_pending ? "Activation du compte en attente" : commercial.phone || "Compte activé"}</p>
-                        </div>
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`rounded-full px-2.5 py-1 text-[10px] font-bold ${!commercial.is_active ? "bg-[#171717]/5 text-[#171717]/55" : commercial.onboarding_pending ? "bg-amber-100 text-amber-700" : "bg-[#19C37D]/10 text-[#15803D]"}`}>
-                            {!commercial.is_active ? "Désactivé" : commercial.onboarding_pending ? "En attente" : "Actif"}
-                          </span>
-                          <span className="rounded-full bg-[#5B3DF5]/10 px-2.5 py-1 text-xs font-bold text-[#5B3DF5]">{commercial.stands_count} stand(s) restants</span>
-                        </div>
-                      </div>
-                      <p className="mt-2 text-xs font-semibold text-[#171717]/60">{commercial.merchants_created_count || 0} commerce(s) enregistré(s)</p>
-                      <div className="mt-2 flex flex-wrap gap-1.5">{commercial.stands.map((stand) => <span key={stand.id} className="rounded-lg bg-[#F7F7FA] px-2 py-1 text-xs font-semibold text-[#171717]/70">{stand.stand_code}</span>)}{commercial.stands.length === 0 && <span className="text-xs text-[#171717]/50">Plus aucun stand disponible</span>}</div>
-                      {commercial.activation_url && <div className="mt-3 flex gap-2"><Button type="button" variant="outline" className="h-9 flex-1 px-2 text-xs" onClick={() => handleCopyActivation(commercial.activation_url)}><Copy className="h-3.5 w-3.5"/>Copier le lien</Button><Button type="button" variant="accent" className="h-9 flex-1 px-2 text-xs" onClick={() => handleShareActivation(commercial.activation_url)}><Share2 className="h-3.5 w-3.5"/>Partager</Button></div>}
-                      {commercial.is_active && commercial.onboarding_pending && commercial.activation_expired && <Button type="button" variant="outline" className="mt-2 h-9 w-full px-2 text-xs" loading={renewingCommercialId === commercial.id} onClick={() => renewCommercialActivation(commercial)}>Régénérer le lien (7 jours)</Button>}
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className={`mt-3 h-9 w-full px-2 text-xs ${commercial.is_active ? "border-red-200 text-red-600 hover:bg-red-50" : "border-[#19C37D]/25 text-[#15803D] hover:bg-[#19C37D]/5"}`}
-                      loading={togglingCommercialId === commercial.id}
-
-                      onClick={() => handleToggleCommercialStatus(commercial)}
-                    >
-                      {commercial.is_active ? <PowerOff className="h-3.5 w-3.5" /> : <Power className="h-3.5 w-3.5" />}
-                      {commercial.is_active ? "Désactiver le compte" : "Activer le compte"}
-                    </Button>
-                    </article>)}
-
-                  </div>
-                  <ListPagination total={filteredCommercialRows.length} page={commercialPage} pageSize={commercialPageSize} onPageChange={setCommercialPage} />
-                </>
-              )}
-            </Card>
-          </>
         )}
 
         {/* TAB 3: MERCHANTS */}
@@ -1901,7 +1518,7 @@ export function SuperAdminDashboardPage() {
                       </div>
                       <p className="mt-1 break-words text-[10px] leading-4 text-[#171717]/65 sm:text-xs">
                         {m.category} {m.city ? `• ${m.city}` : ""} • Propriétaire:{" "}
-                        {m.owner?.name || "—"}{m.onboarded_by?.role === "COMMERCIAL" ? ` • Commercial : ${m.onboarded_by.name}` : ""} • Stands:{" "}
+                        {m.owner?.name || "—"} • Stands:{" "}
                         {m.stands?.length > 0
                           ? m.stands.map((s) => s.stand_code).join(", ")
                           : "Aucun"}

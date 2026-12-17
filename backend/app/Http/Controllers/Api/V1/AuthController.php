@@ -47,7 +47,7 @@ class AuthController extends Controller
 
         if (
             $user
-            && ($user->isMerchantOwner() || $user->isCommercial())
+            && $user->isMerchantOwner()
             && $user->email
             && mb_strtolower($identifier) === mb_strtolower($user->email)
             && !$user->email_verified_at
@@ -86,7 +86,7 @@ class AuthController extends Controller
 
     public function verifyMerchantEmail(Request $request, User $user, string $hash)
     {
-        abort_unless(($user->isMerchantOwner() || $user->isCommercial()) && $user->email, 403, 'Lien de vérification invalide.');
+        abort_unless($user->isMerchantOwner() && $user->email, 403, 'Lien de vérification invalide.');
         abort_unless(hash_equals(sha1((string) $user->email), $hash), 403, 'Cette adresse e-mail a changé.');
         abort_unless(URL::hasValidSignature($request), 403, 'Lien de vérification expiré ou invalide.');
 
@@ -167,7 +167,7 @@ class AuthController extends Controller
         ]);
         $user = User::query()
             ->where('phone', $validated['phone'])
-            ->whereIn('role', [User::ROLE_MERCHANT_OWNER, User::ROLE_COMMERCIAL])
+            ->where('role', User::ROLE_MERCHANT_OWNER)
             ->where('is_active', true)
             ->first();
 
@@ -240,7 +240,7 @@ class AuthController extends Controller
 
         $user = User::query()
             ->where('phone', $validated['phone'])
-            ->whereIn('role', [User::ROLE_MERCHANT_OWNER, User::ROLE_COMMERCIAL])
+            ->where('role', User::ROLE_MERCHANT_OWNER)
             ->where('is_active', true)
             ->first();
         if (!$user) {

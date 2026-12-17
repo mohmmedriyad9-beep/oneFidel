@@ -50,7 +50,7 @@ export function LoginPage() {
               Connexion Espace Pro
             </h1>
             <p className="mt-1 text-sm text-[#171717]/60">
-              Admin, Commercial, Commerçant ou Caissier
+              Administrateur, commerçant ou caissier
             </p>
           </div>
 

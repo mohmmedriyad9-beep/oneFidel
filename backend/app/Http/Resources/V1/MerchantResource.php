@@ -27,9 +27,6 @@ class MerchantResource extends JsonResource
             'logo_url' => $this->logo_path ? asset('storage/' . $this->logo_path) : null,
             'google_review_url' => $this->google_review_url,
             'status' => $this->status,
-            'onboarded_by' => $this->whenLoaded('onboardedBy', fn () => $this->onboardedBy ? [
-                'id' => $this->onboardedBy->id, 'name' => $this->onboardedBy->name, 'role' => $this->onboardedBy->role,
-            ] : null),
             'created_at' => $this->created_at?->toISOString(),
             'staff_count' => $this->when(isset($this->staff_count), (int) $this->staff_count),
             'customers_count' => $this->when(isset($this->customers_count), (int) $this->customers_count),

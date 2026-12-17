@@ -144,7 +144,7 @@ export function MerchantActivationPage() {
                 </div>
               )}
               <div className="text-left">
-                <h1 className="text-lg font-bold text-[#171717]">{info.merchant?.name || "Espace Commercial"}</h1>
+                <h1 className="text-lg font-bold text-[#171717]">{info.merchant?.name || "Espace commerçant"}</h1>
                 <p className="text-xs text-[#171717]/60">Bienvenue, {info.owner_name}</p>
               </div>
             </div>

@@ -42,7 +42,6 @@ class MerchantManagementService
                 'logo_path' => $logoPath,
                 'google_review_url' => $data['google_review_url'] ?? null,
                 'status' => $hasDirectCredentials ? Merchant::STATUS_ACTIVE : Merchant::STATUS_PENDING_ACTIVATION,
-                'onboarded_by_user_id' => $actor->id,
             ]);
 
 

@@ -71,16 +71,6 @@ class AppServiceProvider extends ServiceProvider
             ];
         });
 
-        RateLimiter::for('commercial-onboarding', function (Request $request): array {
-            $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
-            $ip = $request->ip() ?: 'unknown';
-
-            return [
-                Limit::perMinutes(60, 15)->by('commercial-onboarding-user:' . $userId),
-                Limit::perMinutes(60, 60)->by('commercial-onboarding-ip:' . $ip),
-            ];
-        });
-
         RateLimiter::for('admin-bulk-write', function (Request $request): array {
             $userId = (string) ($request->user()?->getAuthIdentifier() ?? 'guest');
             $ip = $request->ip() ?: 'unknown';

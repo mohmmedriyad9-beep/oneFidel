@@ -131,7 +131,6 @@ class DemoDataSeeder extends Seeder
                 'longitude' => round($lng + mt_rand(-3000, 3000) / 100000, 7),
                 'geofence_message' => 'Bienvenue chez ' . $business['name'],
                 'status' => $status,
-                'onboarded_by_user_id' => $admin->id,
                 'work_start_time' => '09:00:00',
                 'work_end_time' => '22:00:00',
                 'created_at' => $merchantCreatedAt,
